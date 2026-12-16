@@ -2,153 +2,159 @@
 
 # Spreadr
 
-Spreadr leiht die Grafikkarte eines Windows-PCs oder Macs an einen
-[llama.cpp](https://github.com/ggml-org/llama.cpp)-Server im lokalen Netz. Der Server
-verteilt ein Sprachmodell dann über seine eigenen Grafikkarten und die des geliehenen
-Rechners, so passen größere Modelle in den gemeinsamen Grafikspeicher.
+English · [Deutsch](README.de.md)
 
-<p align="center"><img src="docs/freigabe.png" width="640" alt="Spreadr: Freigabe"></p>
+[![Release](https://img.shields.io/github/v/release/Dschonas04/spreadr?style=flat-square)](https://github.com/Dschonas04/spreadr/releases)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE)
+[![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-555?style=flat-square)](https://github.com/Dschonas04/spreadr/releases)
 
-Spreadr nutzt dafür den RPC-Dienst von llama.cpp und nimmt dir alles drumherum ab:
+Spreadr lends the graphics card of a Windows PC or Mac to a
+[llama.cpp](https://github.com/ggml-org/llama.cpp) server on your local network. The server
+then splits a language model across its own GPUs and the borrowed one, so models that did not
+fit before now run fully in the combined VRAM.
 
-- **Lädt llama.cpp selbst herunter**, passend zur Grafikkarte (NVIDIA CUDA 13 oder 12,
-  Vulkan, Apple Metal oder nur Prozessor) und auf Wunsch genau in der Build-Nummer des Servers.
-- **Lässt nur erlaubte Server durch.** Der RPC-Dienst von llama.cpp hat keine Anmeldung.
-  Spreadr startet ihn nur auf `127.0.0.1` und reicht Verbindungen von außen nur weiter, wenn
-  die Adresse in der Liste steht. Ohne eingetragenen Server gibt Spreadr nichts frei.
-- **Trennt tote Verbindungen.** Stürzt der Server ab oder fällt das Netz weg, bliebe der
-  RPC-Dienst sonst hängen und nähme keine neue Verbindung mehr an.
-- **Hält den Rechner wach**, solange freigegeben ist. Der Bildschirm darf trotzdem ausgehen.
-- **Startet auf Wunsch beim Anmelden** (Windows: Run-Schlüssel des Benutzers, macOS:
-  LaunchAgent, beides ohne Administratorrechte).
-- **Läuft im Hintergrund weiter:** Schließt du das Fenster während der Freigabe, bleibt Spreadr
-  als Symbol im Infobereich (Windows) bzw. in der Menüleiste (macOS). Dort lässt sich die
-  Freigabe auch an- und ausschalten.
-- **Meldet Updates** in der App, sobald auf GitHub eine neue Version erscheint.
-- **Räumt auf:** Beendest du Spreadr, endet auch der RPC-Dienst.
+<p align="center"><img src="docs/freigabe.png" width="640" alt="Spreadr: sharing the GPU"></p>
+
+Spreadr uses the RPC backend of llama.cpp and handles everything around it:
+
+- **Downloads llama.cpp itself**, matching the GPU (NVIDIA CUDA 13 or 12, Vulkan, Apple Metal
+  or CPU only), optionally in exactly the build number the server runs.
+- **Only lets allowed servers in.** The llama.cpp RPC server has no authentication. Spreadr
+  binds it to `127.0.0.1` and forwards outside connections only from addresses on its list.
+  With no server on the list, nothing is shared.
+- **Drops dead connections.** If the server crashes or the network goes away, the RPC server
+  would otherwise hang and refuse new connections.
+- **Keeps the machine awake** while sharing. The screen may still turn off.
+- **Starts at login** if you want (Windows: the user's Run key, macOS: a LaunchAgent, neither
+  needs admin rights).
+- **Keeps running in the background:** close the window while sharing and Spreadr stays in the
+  tray (Windows) or menu bar (macOS), where sharing can be switched on and off.
+- **Reports updates** in the app as soon as a new version is released on GitHub.
+- **Cleans up:** quitting Spreadr also stops the RPC server.
+
+The app itself is in German. The labels below are given as they appear on screen.
 
 ## Installation
 
-Unter [Releases](https://github.com/Dschonas04/spreadr/releases):
+From [Releases](https://github.com/Dschonas04/spreadr/releases):
 
-- **Windows:** `Spreadr-Setup.exe` herunterladen und ausführen. Installiert wird pro Benutzer
-  nach `%LOCALAPPDATA%\Programs\Spreadr`, ohne Administratorrechte, mit Eintrag im Startmenü.
-  Deinstallieren über Einstellungen, Apps. Wer nichts installieren will, nimmt `Spreadr.exe`.
-  Beim ersten Freigeben fragt die Windows-Firewall, ob Spreadr im privaten Netz erreichbar sein darf.
-- **macOS:** `Spreadr.dmg` öffnen und Spreadr nach Programme ziehen. Die App ist nicht von
-  Apple beglaubigt: beim ersten Start mit Rechtsklick auf Spreadr, dann Öffnen.
+- **Windows:** download and run `Spreadr-Setup.exe`. It installs per user into
+  `%LOCALAPPDATA%\Programs\Spreadr`, without admin rights, with a Start menu entry. Uninstall
+  via Settings, Apps. If you do not want to install anything, use `Spreadr.exe`. The first
+  time you share, Windows Firewall asks whether Spreadr may be reached on private networks.
+- **macOS:** open `Spreadr.dmg` and drag Spreadr to Applications. The app is not notarized by
+  Apple: on first launch, right-click Spreadr and choose Open.
+- **Linux:** `spreadr-linux-x86_64` from the same page.
 
-## Benutzung
+## Usage
 
-<p align="center"><img src="docs/einstellungen.png" width="640" alt="Spreadr: Einstellungen"></p>
+<p align="center"><img src="docs/einstellungen.png" width="640" alt="Spreadr: settings"></p>
 
-1. Spreadr öffnen, unter **Einstellungen** die Adresse des Servers bei **Erlaubte Server**
-   eintragen (z. B. `10.0.2.16`) und bei **Build** dieselbe llama.cpp-Build-Nummer wie
-   auf dem Server (z. B. `b13019`). Speichern.
-2. Auf **Grafikkarte freigeben** klicken. Beim ersten Mal lädt Spreadr llama.cpp herunter.
-3. Die angezeigte Zeile `--rpc <Adresse>:50052` auf dem Server anhängen, zum Beispiel:
+1. Open Spreadr, go to **Einstellungen** (settings), enter the server address under
+   **Erlaubte Server** (allowed servers), e.g. `192.168.1.10`, and under **Build** the same
+   llama.cpp build number the server uses (e.g. `b13019`). Save.
+2. Click **Grafikkarte freigeben** (share GPU). The first time, Spreadr downloads llama.cpp.
+3. Add the displayed `--rpc <address>:50052` to the server command, for example:
 
    ```sh
-   llama-server -m modell.gguf -ngl 999 --rpc 192.168.1.20:50052
+   llama-server -m model.gguf -ngl 999 --rpc 192.168.1.20:50052
    ```
 
-   Der Server muss mit RPC-Unterstützung gebaut sein (`-DGGML_RPC=ON`, in den fertigen
-   Paketen von llama.cpp ist sie enthalten).
+   The server must be built with RPC support (`-DGGML_RPC=ON`; the prebuilt llama.cpp
+   packages include it).
 
-### Ohne Fenster
+### Without a window
 
 ```sh
 Spreadr --ohne-fenster
 ```
 
-gibt mit den gespeicherten Einstellungen frei und schreibt das Protokoll auf die Konsole,
-praktisch per SSH. Weitere Schalter: `--hintergrund` (ohne Fenster im Infobereich starten
-und sofort freigeben, so startet auch der Autostart), `--version`.
+shares with the saved settings and logs to the console, handy over SSH. Other switches:
+`--hintergrund` (start in the tray without a window and share right away, this is what
+autostart uses) and `--version`.
 
-### Schon beim Hochfahren (Windows)
+### At boot (Windows)
 
-In den Einstellungen „Schon beim Hochfahren starten, ohne Anmeldung (Agent)“ anhaken
-(oder als Administrator `Spreadr --hochfahren an`). Dann startet die Aufgabenplanung Spreadr
-beim Hochfahren und nach jedem Abmelden als Agent ohne Fenster: der Rechner steht der
-Zentrale zur Verfügung, auch wenn sich niemand anmeldet, etwa nach dem Wecken per WOL.
-Öffnet jemand nach dem Anmelden Spreadr, beendet sich der Agent und das Fenster übernimmt.
-Windows fragt beim Einrichten einmal nach Administratorrechten. `Spreadr --hochfahren aus`
-entfernt die Aufgabe wieder.
+Tick "Schon beim Hochfahren starten, ohne Anmeldung (Agent)" in the settings (or run
+`Spreadr --hochfahren an` as administrator). Task Scheduler then starts Spreadr at boot and
+after every logout as a windowless agent, so the machine is available to the hub even when
+nobody logs in, for example after a Wake-on-LAN. If someone opens Spreadr after logging in,
+the agent exits and the window takes over. Windows asks for admin rights once while setting
+this up. `Spreadr --hochfahren aus` removes the task again.
 
-## Mehrere Rechner
+## Several machines
 
-Der Server kann beliebig viele Spreadr-Rechner gleichzeitig nutzen, die Adressen werden mit
-Komma getrennt:
+The server can use any number of Spreadr machines at once, separated by commas:
 
 ```sh
-llama-server -m modell.gguf -ngl 999 --rpc 192.168.1.20:50052,192.168.1.21:50052
+llama-server -m model.gguf -ngl 999 --rpc 192.168.1.20:50052,192.168.1.21:50052
 ```
 
-llama.cpp verteilt die Schichten nach freiem Grafikspeicher. Rechner im WLAN bremsen dabei
-spürbar, ein Kabel lohnt sich.
+llama.cpp distributes the layers by free VRAM. Machines on Wi-Fi slow things down noticeably,
+a cable is worth it.
 
-## Spreadr-Zentrale
+## Spreadr hub
 
-Statt die `--rpc`-Zeile von Hand zu pflegen, läuft auf dem Server die Spreadr-Zentrale, eine
-Weboberfläche:
+Instead of maintaining the `--rpc` line by hand, run the Spreadr hub (Spreadr-Zentrale) on the
+server. It is a web interface:
 
-<p align="center"><img src="docs/zentrale.png" width="720" alt="Spreadr-Zentrale: Verbund"></p>
+<p align="center"><img src="docs/zentrale.png" width="720" alt="Spreadr hub: the pool"></p>
 
-- **Findet Spreadr-Rechner im Netz** (mDNS) und koppelt sie mit dem Schlüssel aus Spreadr.
-- **Steuert die Rechner:** Freigabe an und aus, Build, Fassung, Geräte, wach halten.
-- **Baut den Verbund:** Modelle, die über alle Karten laufen sollen, nimmt man in den
-  Verbund. Die Zentrale schreibt dafür eine `verbund.ini` mit `rpc = ...` je Modell und
-  startet llama-server neu. Geht ein Rechner an oder aus, passt sie das selbst an
-  (abschaltbar). Die übrigen Modelle des Servers bleiben auf seinen eigenen Karten.
-- **Lädt Modelle** von Hugging Face, auch in Teile geteilte.
-- **Anmeldung** per OpenID Connect (Keycloak & Co.) oder eigenen Konten.
+- **Finds Spreadr machines on the network** (mDNS) and pairs with them.
+- **Controls the machines:** sharing on and off, build, flavour, devices, keep awake.
+- **Builds the pool:** models that should run across all cards go into the pool. The hub
+  writes a `verbund.ini` with `rpc = ...` per model and restarts llama-server. When a machine
+  comes or goes, it adjusts this by itself (can be turned off). All other models stay on the
+  server's own cards.
+- **Downloads models** from Hugging Face, including split ones.
+- **Sign-in** via OpenID Connect (Keycloak and others) or local accounts.
 
-Spreadr ist dabei der Agent, die Zentrale der Kopf.
+Spreadr is the agent, the hub is the head.
 
-### Agenten aus der Zentrale (ohne Code)
+### Agents from the hub (no code)
 
-Unter **Rechner → Agenten herunterladen** bietet die Zentrale Spreadr für Windows (Installer
-oder einzelne Datei), macOS und Linux an. Jeder Download trägt eine eigene Einladung (7 Tage,
-ein Rechner): installieren und starten genügt, Spreadr tritt der Zentrale selbst bei und
-erscheint dort unter **Rechner**.
+Under **Rechner → Agenten herunterladen** (machines, download agents) the hub offers Spreadr
+for Windows (installer or single file), macOS and Linux. Every download carries its own
+invitation (7 days, one machine): install and start it, Spreadr joins the hub by itself and
+shows up under **Rechner**.
 
-- **Windows/Linux:** Die Einladung hängt hinten an der Datei, Spreadr liest sich beim Start
-  selbst (der Installer reicht sie mit `--einladung` weiter). Linux ohne Bildschirm läuft
-  gleich als Agent; `spreadr --hochfahren an` richtet einen systemd-Benutzerdienst ein.
-- **macOS:** Zip mit Spreadr.app und `Spreadr-Einladung.spreadr` daneben (die App bleibt
-  unverändert signiert). Spreadr sucht die Datei neben der App und im Download-Ordner, man kann
-  sie auch ins Fenster ziehen. Weil dort jeder Dateien ablegen kann, zeigt Spreadr solche
-  Einladungen mit Name und Fingerabdruck an und tritt erst nach „Verbinden“ bei.
-- Findet Spreadr die Zentrale unter den Adressen der Einladung nicht mehr, sucht es sie per
-  mDNS über ihren Fingerabdruck.
+- **Windows/Linux:** the invitation is appended to the file and Spreadr reads itself on start
+  (the installer passes it on with `--einladung`). Linux without a display runs as an agent
+  right away; `spreadr --hochfahren an` sets up a systemd user service.
+- **macOS:** a zip with Spreadr.app and `Spreadr-Einladung.spreadr` next to it (the app keeps
+  its signature). Spreadr looks for the file next to the app and in Downloads, or you drop it
+  on the window. Because anyone can put files there, Spreadr shows such invitations with name
+  and fingerprint and only joins after you click "Verbinden" (connect).
+- If Spreadr no longer finds the hub at the invitation's addresses, it searches for it by
+  fingerprint via mDNS.
 
-**Post-Quantum:** Die Zentrale erzeugt beim ersten Start eine Identität mit ML-DSA-65
-(FIPS 204); ihr Fingerabdruck steckt in jeder Einladung. Beim Beitritt schickt Spreadr X25519-
-und ML-KEM-768-Schlüssel (FIPS 203) und weist per HMAC nach, dass es das 256-Bit-Geheimnis der
-Einladung kennt, ohne es zu senden. Die Zentrale antwortet mit ihrer Kapsel und einer
-ML-DSA-Signatur über den ganzen Austausch. Der Schlüssel für die Fernverwaltung hängt von
-Geheimnis, X25519 und ML-KEM zugleich ab. Auch die Kopplung mit Code ist ab 1.5.0 hybrid
-(X25519 + ML-KEM-768), die Weboberfläche spricht TLS 1.3 mit X25519MLKEM768.
+**Post-quantum:** on first start the hub creates an ML-DSA-65 identity (FIPS 204); its
+fingerprint is in every invitation. To join, Spreadr sends X25519 and ML-KEM-768 keys
+(FIPS 203) and proves via HMAC that it knows the invitation's 256-bit secret without sending
+it. The hub answers with its ciphertext and an ML-DSA signature over the whole exchange. The
+remote management key depends on the secret, X25519 and ML-KEM together. Pairing with a code
+has been hybrid too since 1.5.0 (X25519 + ML-KEM-768), and the web interface speaks TLS 1.3
+with X25519MLKEM768.
 
-### Kopplung mit Code
+### Pairing with a code
 
-Ohne Download wird von Spreadr aus gekoppelt:
+Without a download, pair from the Spreadr side:
 
-<p align="center"><img src="docs/server.png" width="640" alt="Spreadr: Server"></p>
+<p align="center"><img src="docs/server.png" width="640" alt="Spreadr: servers"></p>
 
-- Unter **Server** zeigt Spreadr die Zentralen im LAN (mDNS), sonst trägt man die Adresse von
-  Hand ein. **Koppeln** schickt eine Anfrage an die Zentrale (Port 50054).
-- Beide Seiten zeigen denselben sechsstelligen Code. In Spreadr „Code stimmt“ und in der
-  Zentrale unter **Rechner** bestätigen, fertig: Spreadr trägt die Zentrale bei „Erlaubte Server“ ein und schaltet die
-  Fernverwaltung an. Der gemeinsame Schlüssel entsteht per X25519 auf beiden Seiten und geht
-  nie über die Leitung. Spreadr legt seinen öffentlichen Schlüssel erst offen, wenn die Zentrale
-  ihren festgelegt hat (vorher nur als Hash), deshalb verrät der Code einen Mann in der Mitte.
-- Ohne Fenster: `Spreadr --koppeln 192.168.1.10`.
-- Weiter möglich: in Spreadr die Fernverwaltung einschalten, den Schlüssel kopieren und in der
-  Zentrale unter **Von Hand koppeln** eintragen. Oder ganz ohne Zentrale den Server unter
-  Einstellungen eintragen und die `--rpc`-Zeile selbst pflegen.
+- Under **Server**, Spreadr lists the hubs on the LAN (mDNS), or you enter the address by
+  hand. **Koppeln** (pair) sends a request to the hub (port 50054).
+- Both sides show the same six-digit code. Confirm "Code stimmt" in Spreadr and the request
+  under **Rechner** in the hub: Spreadr adds the hub to its allowed servers and turns on
+  remote management. The shared key is derived via X25519 on both sides and never crosses the
+  wire. Spreadr only reveals its public key after the hub has committed to its own (first only
+  as a hash), so the code exposes a man in the middle.
+- Without a window: `Spreadr --koppeln 192.168.1.10`.
+- Still possible: turn on remote management in Spreadr, copy the key and enter it in the hub
+  under **Von Hand koppeln** (pair manually). Or skip the hub, enter the server in the
+  settings and maintain the `--rpc` line yourself.
 
-### Als Container
+### As a container
 
 ```sh
 docker run -d --name spreadr-zentrale --network host --restart unless-stopped \
@@ -157,42 +163,40 @@ docker run -d --name spreadr-zentrale --network host --restart unless-stopped \
   ghcr.io/dschonas04/spreadr-zentrale
 ```
 
-- Weboberfläche auf `https://<server>:8430`, Agenten-Port 50054. Host-Netz, damit Agenten die
-  Zentrale per mDNS finden (sonst `-p 8430:8430 -p 50054:50054 -e ZENTRALE_IP=<Server-IP>`).
-- Beim ersten Start entstehen Identität (ML-DSA-65), ein selbst signiertes Zertifikat
-  (ECDSA P-384, alle eigenen Adressen; der SHA-256 steht im Protokoll und in der Oberfläche)
-  und das Konto `admin`: `docker exec spreadr-zentrale cat /daten/erstes-passwort.txt`.
-  Eigenes Zertifikat: `ZENTRALE_ZERTIFIKAT` und `ZENTRALE_ZERTIFIKAT_SCHLUESSEL`.
-  `ZENTRALE_NUR_PQ=1` lässt nur Post-Quantum-Schlüsselaustausch zu.
-- Das Image enthält Spreadr für alle Systeme in derselben Version; ihre SHA-256 stecken in der
-  Zentrale. Das Programm ohne Container lädt sie aus dem Release nach und prüft sie dagegen.
-- `/llama` ist der Ordner mit `verbund.ini` und `models/`. llama-server neu starten muss der
-  Host, wenn sich `verbund.ini` ändert (etwa eine systemd-Pfadeinheit, siehe unten).
+- Web interface at `https://<server>:8430`, agent port 50054. Host networking so agents can
+  find the hub via mDNS (otherwise `-p 8430:8430 -p 50054:50054 -e ZENTRALE_IP=<server IP>`).
+- On first start the hub creates its identity (ML-DSA-65), a self-signed certificate
+  (ECDSA P-384 for all its own addresses; the SHA-256 is in the log and the interface) and the
+  account `admin`: `docker exec spreadr-zentrale cat /daten/erstes-passwort.txt`. Own
+  certificate: `ZENTRALE_ZERTIFIKAT` and `ZENTRALE_ZERTIFIKAT_SCHLUESSEL`.
+  `ZENTRALE_NUR_PQ=1` allows post-quantum key exchange only.
+- The image contains Spreadr for all systems in the same version, with their SHA-256 built
+  into the hub. The binary without a container downloads them from the release and checks them.
+- `/llama` is the folder with `verbund.ini` and `models/`. Restarting llama-server when
+  `verbund.ini` changes is up to the host (for example a systemd path unit, see below).
 
-### Einrichten (ohne Container)
+### Setup without a container
 
-1. In Spreadr unter **Server** koppeln oder Spreadr aus der Zentrale herunterladen.
-2. Auf dem Server `spreadr-zentrale-linux-amd64` aus den Releases nach
-   `/usr/local/bin/spreadr-zentrale` legen und als Dienst starten (Beispiel unten).
-3. llama-server im Router-Betrieb mit einer Voreinstellungsdatei, an die `verbund.ini`
-   angehängt wird:
+1. Pair under **Server** in Spreadr, or download Spreadr from the hub.
+2. On the server, put `spreadr-zentrale-linux-amd64` from the releases at
+   `/usr/local/bin/spreadr-zentrale` and run it as a service (example below).
+3. Run llama-server in router mode with a preset file that gets `verbund.ini` appended:
 
    ```ini
-   # in der Unit von llama-server
+   # in the llama-server unit
    ExecStartPre=/bin/sh -c 'cat /srv/llama/modelle.ini /srv/llama/verbund.ini > /srv/llama/gesamt.ini'
    ExecStart=/opt/llama.cpp/llama-server --models-preset /srv/llama/gesamt.ini ...
    ```
 
-   Mit `--models-memory-margin` misst der Router beim Start jedes Modell und räumt nach
-   Bedarf. Ein Modell mit `load-on-startup = true` lädt aber schon während der Messungen
-   und belegt die Karten: dann scheitert die Messung des Verbund-Modells, und der Router
-   räumt später nicht dafür (`CUDA error: out of memory`). Das Hauptmodell deshalb erst nach
-   den Messungen laden, etwa per `POST /models/load`, sobald `GET /models` kein Modell mehr
-   als `unmeasured` oder `measuring` meldet.
+   With `--models-memory-margin` the router measures every model at startup and evicts as
+   needed. A model with `load-on-startup = true` loads during those measurements, though, and
+   occupies the cards: the pooled model's measurement then fails and the router does not make
+   room for it later (`CUDA error: out of memory`). Load the main model only after the
+   measurements, e.g. via `POST /models/load` once `GET /models` no longer reports any model as
+   `unmeasured` or `measuring`.
 
-4. Die Zentrale lauscht auf `127.0.0.1:28430`. Davor gehört ein Proxy mit TLS. In der
-   Zentrale unter **Rechner** den gefundenen Rechner mit seinem Schlüssel koppeln, unter
-   **Modelle** ein Modell in den Verbund nehmen.
+4. The hub listens on `127.0.0.1:28430`. Put a TLS proxy in front. In the hub, pair the
+   discovered machine under **Rechner** and add a model to the pool under **Modelle**.
 
 ```ini
 [Service]
@@ -206,8 +210,8 @@ ExecStart=/usr/local/bin/spreadr-zentrale
 StateDirectory=spreadr-zentrale
 ```
 
-Mit `LLAMA_DIENST=` (leer) läuft die Zentrale ohne Rechte als Benutzer des llama-servers;
-den Neustart übernimmt dann eine Pfadeinheit:
+With `LLAMA_DIENST=` (empty) the hub runs unprivileged as the llama-server user; a path unit
+then takes care of the restart:
 
 ```ini
 # llama-verbund.path
@@ -220,58 +224,55 @@ Type=oneshot
 ExecStart=/usr/bin/systemctl restart llama-server
 ```
 
-Für die Kopplung lauscht sie auf `ZENTRALE_AGENTEN` (Standard `0.0.0.0:50054`). `ZENTRALE_SSO_AUS=1` hebt
-die Anmeldung auf, falls man sich ausgesperrt hat.
+For pairing it listens on `ZENTRALE_AGENTEN` (default `0.0.0.0:50054`). `ZENTRALE_SSO_AUS=1`
+disables sign-in in case you locked yourself out.
 
-## Was bringt das?
+## Is it worth it?
 
-Die Leitung bremst: jede Schicht auf dem geliehenen Rechner kostet eine Netzwerk-Runde. Mit
-einem Modell, das schon auf den Server passt, wird es eher langsamer. Spreadr lohnt sich für
-Modelle, die erst mit dem zusätzlichen Grafikspeicher ganz auf Grafikkarten laufen, statt
-teilweise auf dem Prozessor.
+The network is the bottleneck: every layer on the borrowed machine costs a network round
+trip. A model that already fits on the server tends to get slower. Spreadr pays off for models
+that only run fully on GPUs with the extra VRAM, instead of partly on the CPU.
 
-Messung im Heimnetz (1 Gbit/s), gemma4 26B A4B, nur die geliehene RTX 5080 über Spreadr:
+Measured on a home network (1 Gbit/s), gemma4 26B A4B, only the borrowed RTX 5080 via Spreadr:
 
-| | Einlesen (Token/s) | Antwort (Token/s) |
+| | Prompt (tokens/s) | Generation (tokens/s) |
 |---|---|---|
-| direkt am RPC-Dienst | 4085 | 65 |
-| über Spreadr | 3577 | 61 |
+| directly at the RPC server | 4085 | 65 |
+| through Spreadr | 3577 | 61 |
 
-## Sicherheit
+## Security
 
-- Beitritt und Kopplung sind Post-Quantum (ML-KEM-768 hybrid mit X25519, Signatur der
-  Zentrale mit ML-DSA-65). Eine heruntergeladene Datei ist eine Einladung: wer sie hat, kann
-  einen Rechner beitreten lassen, einmal und 7 Tage lang. Offene Einladungen lassen sich in
-  der Zentrale widerrufen.
-- Die Verbindung zwischen Server und Spreadr ist nicht verschlüsselt und hat keine Anmeldung,
-  geschützt wird nur über die Absenderadresse. Spreadr gehört deshalb in ein vertrauenswürdiges
-  Heimnetz, nicht ins Internet.
-- Die Fernverwaltung (aus, bis man sie einschaltet) nimmt nur Anfragen der erlaubten Server
-  an, signiert mit HMAC-SHA256. Der Schlüssel geht nie über die Leitung, jede Signatur gilt
-  einmal und höchstens 60 Sekunden. Mitlesen kann man im Heimnetz trotzdem, verschlüsselt ist
-  die Verbindung nicht.
-- Der RPC-Dienst lauscht intern auf `127.0.0.1`. Programme, die auf demselben Rechner laufen,
-  können ihn erreichen. Wer dort schon Programme ausführt, hat die Grafikkarte aber ohnehin.
+- Joining and pairing are post-quantum (ML-KEM-768 hybrid with X25519, hub signature with
+  ML-DSA-65). A downloaded file is an invitation: whoever has it can let one machine join,
+  once, within 7 days. Open invitations can be revoked in the hub.
+- The connection between server and Spreadr is neither encrypted nor authenticated, it is
+  only protected by the sender address. Spreadr belongs on a trusted home network, not on the
+  internet.
+- Remote management (off until you turn it on) only accepts requests from allowed servers,
+  signed with HMAC-SHA256. The key never crosses the wire, every signature is valid once and
+  for at most 60 seconds. Traffic on the home network can still be read, it is not encrypted.
+- The RPC server listens internally on `127.0.0.1`. Programs on the same machine can reach it,
+  but anything already running there has access to the GPU anyway.
 
-## Dateien
+## Files
 
 | | Windows | macOS |
 |---|---|---|
-| Einstellungen | `%APPDATA%\Spreadr\einstellungen.json` | `~/Library/Application Support/Spreadr/einstellungen.json` |
-| llama.cpp und Protokoll | `%LOCALAPPDATA%\Spreadr` | `~/Library/Application Support/Spreadr` |
+| Settings | `%APPDATA%\Spreadr\einstellungen.json` | `~/Library/Application Support/Spreadr/einstellungen.json` |
+| llama.cpp and log | `%LOCALAPPDATA%\Spreadr` | `~/Library/Application Support/Spreadr` |
 
-## Änderungen
+## Changes
 
-Siehe [CHANGELOG.md](CHANGELOG.md).
+See [CHANGELOG.md](CHANGELOG.md) (German).
 
-## Selbst bauen
+## Building
 
 ```sh
 cargo build --release
 ```
 
-Rust 1.88 oder neuer. Unter Linux läuft Spreadr ebenfalls (ohne Autostart).
+Rust 1.88 or newer.
 
-## Lizenz
+## License
 
 MIT
