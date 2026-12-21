@@ -17,17 +17,7 @@ struct Release {
     html_url: String,
 }
 
-fn zahlen(v: &str) -> Vec<u64> {
-    v.trim_start_matches('v')
-        .split(['.', '-'])
-        .map_while(|t| t.parse().ok())
-        .collect()
-}
-
-/// Ist `kandidat` neuer als `aktuell`? (1.2.10 > 1.2.9)
-pub fn neuer_als(kandidat: &str, aktuell: &str) -> bool {
-    zahlen(kandidat) > zahlen(aktuell)
-}
+pub use baukasten::version::neuer_als;
 
 pub fn pruefen(ziel: Arc<Mutex<Option<Neuer>>>) {
     std::thread::spawn(move || {

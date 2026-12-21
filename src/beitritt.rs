@@ -16,7 +16,6 @@
 //! Gegenstück: `zentrale/einladung.go`.
 
 use crate::einstellungen::Einstellungen;
-use hmac::{Hmac, Mac};
 use ml_dsa::{EncodedVerifyingKey, KeyInit, MlDsa65, Signature, Verifier, VerifyingKey};
 use ml_kem::{Ciphertext, DecapsulationKey, KeyExport, MlKem768, kem::Decapsulate};
 use serde::{Deserialize, Serialize};
@@ -278,9 +277,7 @@ fn felder(teile: &[&str]) -> Vec<u8> {
 }
 
 fn hmac(schluessel: &[u8], nachricht: &[u8]) -> Vec<u8> {
-    let mut m = Hmac::<Sha256>::new_from_slice(schluessel).expect("hmac");
-    m.update(nachricht);
-    m.finalize().into_bytes().to_vec()
+    baukasten::sicher::hmac_sha256(schluessel, nachricht).to_vec()
 }
 
 /// Mitschrift und Schlüssel, genau wie `beitrittAbleiten` in der Zentrale.
@@ -322,7 +319,7 @@ pub fn ableiten(
 }
 
 fn gleich(a: &[u8], b: &[u8]) -> bool {
-    a.len() == b.len() && a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
+    baukasten::sicher::gleich(a, b)
 }
 
 #[derive(Deserialize)]

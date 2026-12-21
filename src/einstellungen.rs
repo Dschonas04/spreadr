@@ -120,16 +120,12 @@ pub fn von_lendr_umziehen() {
 
 /// Ordner für Einstellungen.
 pub fn konfig_ordner() -> PathBuf {
-    dirs::config_dir()
-        .unwrap_or_else(std::env::temp_dir)
-        .join("Spreadr")
+    baukasten::ordner::konfig_ordner("Spreadr")
 }
 
 /// Ordner für heruntergeladene llama.cpp-Fassungen und das Protokoll.
 pub fn daten_ordner() -> PathBuf {
-    dirs::data_local_dir()
-        .unwrap_or_else(std::env::temp_dir)
-        .join("Spreadr")
+    baukasten::ordner::daten_ordner("Spreadr")
 }
 
 fn datei() -> PathBuf {
@@ -185,9 +181,7 @@ pub fn geraete_gueltig(g: &str) -> bool {
 
 /// 32 zufällige Bytes als Hex.
 pub fn neuer_schluessel() -> String {
-    let mut b = [0u8; 32];
-    getrandom::fill(&mut b).expect("Zufall");
-    hex::encode(b)
+    baukasten::sicher::neuer_schluessel()
 }
 
 #[cfg(test)]

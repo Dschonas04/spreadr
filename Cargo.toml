@@ -8,6 +8,7 @@ repository = "https://github.com/Dschonas04/spreadr"
 publish = false
 
 [dependencies]
+baukasten = { git = "https://github.com/Dschonas04/baukasten", tag = "rust-v0.1.1", features = ["ordner"] }
 eframe = { version = "0.38", default-features = false, features = ["glow", "default_fonts"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
