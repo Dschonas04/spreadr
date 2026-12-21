@@ -1,5 +1,12 @@
 # Änderungen
 
+## 2.3.1
+
+- Zentrale: Anmeldung kommt aus dem Go-Baukasten (sso v0.3.1). Die Kekse tragen den App-Namen und kollidieren nicht mehr mit anderen Apps auf demselben Host. Einmal neu anmelden.
+- Zentrale: Der Login wechselt zuerst zur eingestellten Adresse, wenn die Seite über einen anderen Hostnamen aufgerufen wurde.
+- App: HMAC, Vergleich in konstanter Zeit, Schlüssel, Ordner und Versionsvergleich kommen aus dem Rust-Baukasten (rust-v0.1.1).
+- Abhängigkeiten aktualisiert.
+
 ## 2.3.0
 
 - App und Zentrale nur noch in Schwarz, Grau und Weiß. Die Akzentfarbe in der Zentrale ist nicht mehr wählbar.
