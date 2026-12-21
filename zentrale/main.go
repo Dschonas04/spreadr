@@ -123,7 +123,7 @@ func main() {
 		log.Fatal(err)
 	}
 	log.Printf("Identität ML-DSA-65, Fingerabdruck %s", z.identitaet.Fingerabdruck())
-	erstesKonto(z.sso, cfg.Daten)
+	z.sso.AdminAnlegen(cfg.Daten, "ZENTRALE_ERSTKONTO")
 	go z.agentenPruefen()
 
 	go z.suche.laufen()
@@ -198,7 +198,7 @@ func (z *Zentrale) wege() http.Handler {
 	m.HandleFunc("POST /api/anfragen/{id}", z.aenderung(z.anfrageBeantworten))
 	m.HandleFunc("GET /herunterladen/{system}", func(w http.ResponseWriter, r *http.Request) {
 		// Wie bei Änderungen: ohne Anmeldung keine Einladungen.
-		if !z.sso.Geschuetzt() && !z.sso.notaus {
+		if !z.sso.Geschuetzt() && !z.sso.Notaus() {
 			fehler(w, http.StatusForbidden, "Bitte zuerst ein Konto anlegen oder SSO einrichten")
 			return
 		}
@@ -264,7 +264,7 @@ func (z *Zentrale) aenderung(f func(w http.ResponseWriter, r *http.Request) erro
 			return
 		}
 		// Ohne Anmeldung (weder SSO noch Konto) ändert niemand etwas, außer per Notaus.
-		if !z.sso.Geschuetzt() && !z.sso.notaus {
+		if !z.sso.Geschuetzt() && !z.sso.Notaus() {
 			fehler(w, http.StatusForbidden, "Bitte zuerst unter „Anmeldung und Konten“ ein Konto anlegen oder SSO einrichten")
 			return
 		}
