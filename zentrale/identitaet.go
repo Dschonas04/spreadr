@@ -65,9 +65,6 @@ func identitaetLaden(ordner string) (*Identitaet, error) {
 // Fingerabdruck: SHA-256 des öffentlichen ML-DSA-Schlüssels, hex.
 func (i *Identitaet) Fingerabdruck() string { return i.fp }
 
-// kurz: die ersten 16 Zeichen, für mDNS und Anzeige.
-func (i *Identitaet) kurz() string { return i.fp[:16] }
-
 // signieren: reines ML-DSA-65 ohne Kontext; die Nachricht trägt selbst ein Präfix.
 func (i *Identitaet) signieren(nachricht []byte) ([]byte, error) {
 	return i.sk.Sign(rand.Reader, nachricht, &mldsa.Options{})

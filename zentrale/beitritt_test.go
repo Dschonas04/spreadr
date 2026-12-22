@@ -16,6 +16,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Dschonas04/baukasten/sso"
 )
 
 // Vektor für beitritt.rs in Spreadr: dieselben Eingaben müssen denselben Schlüssel ergeben.
@@ -61,7 +63,7 @@ func TestBeitreten(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	z := &Zentrale{daten: daten, identitaet: id, sso: NeuesSSO("t", dir+"/sso.json", "X")}
+	z := &Zentrale{daten: daten, identitaet: id, sso: sso.NeuesSSO("t", dir+"/sso.json", "X")}
 	geheim := bytes.Repeat([]byte{9}, 32)
 	_ = daten.aendern(func(d *datenInhalt) error {
 		d.Einladungen = append(d.Einladungen, Einladung{ID: "ein1", Geheimnis: hex.EncodeToString(geheim), Bis: time.Now().Add(time.Hour)})

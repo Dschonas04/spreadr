@@ -19,6 +19,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/Dschonas04/baukasten/sso"
 )
 
 //go:embed web
@@ -63,7 +65,7 @@ type Zentrale struct {
 	lagen      Lagen
 	suche      Suche
 	lader      *Lader
-	sso        *SSO
+	sso        *sso.SSO
 	anwendenMu sync.Mutex
 	server     struct{ Build, RPCProtokoll string }
 	serverMu   sync.RWMutex
@@ -117,7 +119,7 @@ func main() {
 	z := &Zentrale{cfg: cfg, daten: daten, lader: &Lader{ordner: cfg.ModellOrdner}}
 	z.server.Build = cfg.Build
 	z.server.RPCProtokoll = rpcProtokollLesen(cfg.RPCKopf)
-	z.sso = NeuesSSO("Spreadr-Zentrale", cfg.Daten+"/sso.json", "ZENTRALE_SSO_AUS")
+	z.sso = sso.NeuesSSO("Spreadr-Zentrale", cfg.Daten+"/sso.json", "ZENTRALE_SSO_AUS")
 	z.sso.Frei = []string{"/statisch/"}
 	if z.identitaet, err = identitaetLaden(cfg.Daten); err != nil {
 		log.Fatal(err)
