@@ -2,8 +2,8 @@
 //! an ihn weiter.
 //!
 //! Der RPC-Dienst bedient nur eine Gegenstelle gleichzeitig. Bricht eine Verbindung ab, ohne
-//! sauber geschlossen zu werden, hängt er sonst bis zum Neustart. Spreadr ersetzt deshalb eine
-//! alte Verbindung, sobald eine neue erlaubte hereinkommt.
+//! sauber geschlossen zu werden, hängt er sonst bis zum Neustart. Spreadr prüft Verbindungen
+//! deshalb per TCP-Keepalive und schließt tote nach kurzer Zeit.
 
 use crate::einstellungen::{Einstellungen, daten_ordner};
 use crate::llama::{self, Fortschritt};
@@ -92,6 +92,15 @@ pub fn log(z: &Geteilt, text: impl Into<String>) {
     }
 }
 
+/// Ab dieser Größe beginnt beim Start eine neue Protokolldatei, die alte bleibt einmal liegen.
+const MAX_PROTOKOLL: u64 = 1 << 20;
+
+fn protokoll_kuerzen(datei: &std::path::Path) {
+    if std::fs::metadata(datei).is_ok_and(|m| m.len() > MAX_PROTOKOLL) {
+        let _ = std::fs::rename(datei, datei.with_extension("alt.log"));
+    }
+}
+
 fn uhrzeit() -> String {
     chrono::Local::now().format("%d.%m. %H:%M:%S").to_string()
 }
@@ -129,6 +138,7 @@ pub struct Dienst {
 impl Dienst {
     pub fn neu() -> Self {
         let _ = std::fs::create_dir_all(daten_ordner());
+        protokoll_kuerzen(&daten_ordner().join("spreadr.log"));
         Self {
             zustand: Arc::default(),
             stopp: None,
@@ -264,6 +274,10 @@ fn ausgabe_lesen(z: Geteilt, quelle: impl std::io::Read + Send + 'static) {
                 || t.contains("Never expose")
                 || t.contains("not secure")
                 || t.starts_with("WARNING: Host")
+                // Die Zentrale fragt alle paar Sekunden nach, das ergäbe je drei Zeilen.
+                || t == "Accepted client connection"
+                || t == "Client connection closed"
+                || t.starts_with("recv returned 0")
             {
                 continue;
             }
@@ -497,4 +511,23 @@ pub fn eigene_adressen() -> Vec<String> {
     v.sort();
     v.dedup();
     v
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn protokoll_wird_gekuerzt() {
+        let ordner = std::env::temp_dir().join(format!("spreadr-test-{}", std::process::id()));
+        std::fs::create_dir_all(&ordner).unwrap();
+        let datei = ordner.join("spreadr.log");
+        std::fs::write(&datei, "kurz").unwrap();
+        protokoll_kuerzen(&datei);
+        assert!(datei.exists());
+        std::fs::write(&datei, vec![b'x'; MAX_PROTOKOLL as usize + 1]).unwrap();
+        protokoll_kuerzen(&datei);
+        assert!(!datei.exists() && ordner.join("spreadr.alt.log").exists());
+        std::fs::remove_dir_all(&ordner).unwrap();
+    }
 }

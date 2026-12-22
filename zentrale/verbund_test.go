@@ -9,7 +9,7 @@ import (
 func TestSignaturWieSpreadr(t *testing.T) {
 	// Gegenprobe zu verwaltung::signatur in Spreadr (gleicher Aufbau, HMAC-SHA256).
 	a := signatur("geheim", "GET", "/api/zustand", 1700000000, nil)
-	if len(a) != 64 || a == signatur("geheim", "GET", "/api/zustand", 1700000001, nil) {
+	if a != "48503adf8931b1f8db004734895cf9e254cb1c67b52074feaf5381e6b500b5a7" || a == signatur("geheim", "GET", "/api/zustand", 1700000001, nil) {
 		t.Fatal(a)
 	}
 }

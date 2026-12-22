@@ -34,12 +34,11 @@ fn zeile(s: &mut TcpStream) -> Option<String> {
 }
 
 fn nachweis(nonce: &str) -> String {
-    use hmac::{Hmac, KeyInit, Mac};
     let e = crate::einstellungen::Einstellungen::laden();
-    let mut m = Hmac::<sha2::Sha256>::new_from_slice(e.schluessel.as_bytes()).expect("hmac");
-    m.update(b"lendr-weiche\0");
-    m.update(nonce.as_bytes());
-    hex::encode(m.finalize().into_bytes())
+    baukasten::sicher::hmac_hex(
+        e.schluessel.as_bytes(),
+        format!("lendr-weiche\0{nonce}").as_bytes(),
+    )
 }
 
 static KONTEXT: OnceLock<egui::Context> = OnceLock::new();
@@ -126,13 +125,8 @@ pub fn agent_weichen(l: TcpListener, beenden: impl Fn() + Send + 'static) {
             let nonce = hex::encode(z);
             let _ = s.write_all(format!("{FRAGE}{nonce}\n").as_bytes());
             let erwartet = nachweis(&nonce);
-            let stimmt = zeile(&mut s).is_some_and(|a| {
-                a.len() == erwartet.len()
-                    && a.bytes()
-                        .zip(erwartet.bytes())
-                        .fold(0u8, |acc, (x, y)| acc | (x ^ y))
-                        == 0
-            });
+            let stimmt =
+                zeile(&mut s).is_some_and(|a| baukasten::sicher::gleich_text(&a, &erwartet));
             if stimmt {
                 let _ = s.write_all(WEICHE);
                 drop(s);

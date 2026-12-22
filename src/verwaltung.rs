@@ -8,7 +8,6 @@
 use crate::dienst::{self, Dienst, Phase};
 use crate::einstellungen::{Einstellungen, Variante};
 use crate::zugang::Zugang;
-use hmac::{Hmac, KeyInit, Mac};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
@@ -24,10 +23,11 @@ const GUELTIG_SEK: i64 = 60;
 
 /// Signatur wie bei der Zentrale: hex(HMAC-SHA256(schlüssel, "METHODE\npfad\nzeit\nsha256(inhalt)")).
 pub fn signatur(schluessel: &str, methode: &str, pfad: &str, zeit: i64, inhalt: &[u8]) -> String {
-    let mut mac = Hmac::<Sha256>::new_from_slice(schluessel.as_bytes()).expect("HMAC");
     let summe = hex::encode(Sha256::digest(inhalt));
-    mac.update(format!("{methode}\n{pfad}\n{zeit}\n{summe}").as_bytes());
-    hex::encode(mac.finalize().into_bytes())
+    baukasten::sicher::hmac_hex(
+        schluessel.as_bytes(),
+        format!("{methode}\n{pfad}\n{zeit}\n{summe}").as_bytes(),
+    )
 }
 
 fn jetzt() -> i64 {
@@ -286,13 +286,10 @@ fn beantworten(
         .or_else(|| kopf(&a, "X-Lendr-Signatur"))
         .unwrap_or_default();
     let erwartet = signatur(&e.schluessel, &methode, &pfad, zeit, &inhalt);
-    let gleich = sig.len() == erwartet.len()
-        && sig
-            .bytes()
-            .zip(erwartet.bytes())
-            .fold(0u8, |acc, (x, y)| acc | (x ^ y))
-            == 0;
-    if !gleich || (jetzt() - zeit).abs() > GUELTIG_SEK || !gesehen.neu_und_merken(&sig, zeit) {
+    if !baukasten::sicher::gleich_text(&sig, &erwartet)
+        || (jetzt() - zeit).abs() > GUELTIG_SEK
+        || !gesehen.neu_und_merken(&sig, zeit)
+    {
         let _ = a.respond(fehler(401, "Signatur ungültig"));
         return;
     }
@@ -376,7 +373,7 @@ mod tests {
         // Gleicher Wert wie im Test der Zentrale, damit beide Seiten zusammenpassen.
         assert_eq!(
             signatur("geheim", "GET", "/api/zustand", 1700000000, b""),
-            signatur("geheim", "GET", "/api/zustand", 1700000000, b"")
+            "48503adf8931b1f8db004734895cf9e254cb1c67b52074feaf5381e6b500b5a7"
         );
         assert_ne!(
             signatur("geheim", "GET", "/api/zustand", 1700000000, b""),

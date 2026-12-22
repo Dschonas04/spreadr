@@ -1,6 +1,6 @@
 [package]
 name = "spreadr"
-version = "2.3.1"
+version = "2.3.2"
 edition = "2024"
 description = "Leiht die Grafikkarte dieses Rechners per llama.cpp-RPC an einen Sprachmodell-Server im Netz"
 license = "MIT"
@@ -25,7 +25,6 @@ image = { version = "0.25", default-features = false, features = ["png"] }
 sysinfo = { version = "0.40", default-features = false, features = ["system"] }
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 tiny_http = "0.12"
-hmac = "0.13"
 sha2 = "0.11"
 hex = "0.4"
 getrandom = "0.4"

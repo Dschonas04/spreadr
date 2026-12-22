@@ -473,57 +473,51 @@ impl App {
                 );
                 egui::CollapsingHeader::new("Angaben für einen Server ohne Zentrale")
                     .id_salt("technik")
-                    .show(ui, |ui| {
-                        ui.label(
-                        RichText::new(
-                            "Diese Angabe beim llama-server oder llama-cli des Servers anhängen. \
-                             Beide Seiten brauchen dieselbe llama.cpp-Build-Nummer.",
-                        )
-                        .color(f.muted),
-                    );
-                        for a in &self.adressen {
-                            let zeile = format!("--rpc {a}:{}", self.einst.port);
-                            ui.horizontal(|ui| {
-                                ui.label(RichText::new(&zeile).monospace());
-                                if ui.small_button("Kopieren").clicked() {
-                                    ui.ctx().copy_text(zeile.clone());
-                                }
-                            });
-                        }
-                        if let Some(b) = &build {
-                            ui.label(format!("llama.cpp-Build: {b}"));
-                        }
-                        if let Some(r) = &rpc {
-                            ui.label(RichText::new(format!("RPC-Protokoll {r}")).color(f.muted));
-                        }
-                    });
+                    .show(ui, |ui| self.server_angaben(ui, &build, &rpc));
             });
         } else {
             Self::karte(ui, "Auf dem Server eintragen", |ui| {
-                ui.label(
-                    RichText::new(
-                        "Diese Angabe beim llama-server oder llama-cli des Servers anhängen. \
-                         Beide Seiten brauchen dieselbe llama.cpp-Build-Nummer.",
-                    )
-                    .color(f.muted),
-                );
-                for a in &self.adressen {
-                    let zeile = format!("--rpc {a}:{}", self.einst.port);
-                    ui.horizontal(|ui| {
-                        ui.label(RichText::new(&zeile).monospace());
-                        if ui.small_button("Kopieren").clicked() {
-                            ui.ctx().copy_text(zeile.clone());
-                        }
-                    });
-                }
-                if let Some(b) = &build {
-                    ui.label(format!("llama.cpp-Build: {b}"));
-                }
-                if let Some(r) = &rpc {
-                    ui.label(RichText::new(format!("RPC-Protokoll {r}")).color(f.muted));
+                self.server_angaben(ui, &build, &rpc)
+            });
+        }
+    }
+
+    /// Was ein Server ohne Zentrale braucht: `--rpc` mit Adresse, dazu Build und Protokoll.
+    fn server_angaben(&self, ui: &mut egui::Ui, build: &Option<String>, rpc: &Option<String>) {
+        let f = Self::farben(ui.ctx());
+        ui.label(
+            RichText::new(
+                "Diese Angabe beim llama-server oder llama-cli des Servers anhängen. \
+                 Beide Seiten brauchen dieselbe llama.cpp-Build-Nummer.",
+            )
+            .color(f.muted),
+        );
+        for a in &self.adressen {
+            let zeile = format!("--rpc {a}:{}", self.einst.port);
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(&zeile).monospace());
+                if ui.small_button("Kopieren").clicked() {
+                    ui.ctx().copy_text(zeile.clone());
                 }
             });
         }
+        if let Some(b) = build {
+            ui.label(format!("llama.cpp-Build: {b}"));
+        }
+        if let Some(r) = rpc {
+            ui.label(RichText::new(format!("RPC-Protokoll {r}")).color(f.muted));
+        }
+    }
+
+    /// Kleiner grauer Erklärtext unter einem Feld.
+    fn hinweis(ui: &mut egui::Ui, text: impl Into<String>) {
+        let f = Self::farben(ui.ctx());
+        ui.label(RichText::new(text).color(f.muted).size(12.0));
+    }
+
+    /// Knopf für die Hauptaktion einer Karte.
+    fn hauptknopf(f: &Farben, text: &str) -> egui::Button<'static> {
+        egui::Button::new(RichText::new(text).color(f.auf_akzent)).fill(f.akzent)
     }
 
     fn seite_einstellungen(&mut self, ui: &mut egui::Ui) {
@@ -545,13 +539,10 @@ impl App {
                     );
                     ui.end_row();
                 });
-            ui.label(
-                RichText::new(
-                    "Pflichtfeld: Adressen oder Netze, getrennt durch Komma, zum Beispiel 10.0.2.16 oder \
+            Self::hinweis(
+                ui,
+                "Pflichtfeld: Adressen oder Netze, getrennt durch Komma, zum Beispiel 10.0.2.16 oder \
                      192.168.1.0/24. Andere Gegenstellen werden abgewiesen.",
-                )
-                .color(f.muted)
-                .size(12.0),
             );
         });
         Self::karte(ui, "llama.cpp", |ui| {
@@ -584,10 +575,9 @@ impl App {
                     );
                     ui.end_row();
                 });
-            ui.label(
-                RichText::new("Der Server muss genau denselben Build verwenden, sonst passt das RPC-Protokoll nicht.")
-                    .color(f.muted)
-                    .size(12.0),
+            Self::hinweis(
+                ui,
+                "Der Server muss genau denselben Build verwenden, sonst passt das RPC-Protokoll nicht.",
             );
         });
         Self::karte(ui, "Verhalten", |ui| {
@@ -601,25 +591,21 @@ impl App {
                     &mut e.beim_hochfahren,
                     "Schon beim Hochfahren starten, ohne Anmeldung (Agent)",
                 );
-                ui.label(
-                    RichText::new(
-                        "Spreadr läuft dann auch, wenn sich niemand anmeldet, und wird von der Zentrale \
+                Self::hinweis(
+                    ui,
+                    "Spreadr läuft dann auch, wenn sich niemand anmeldet, und wird von der Zentrale \
                          gesteuert. Zum Einrichten fragt Windows einmal nach Administratorrechten.",
-                    )
-                    .color(f.muted)
-                    .size(12.0),
                 );
             }
             ui.checkbox(&mut e.sofort_freigeben, "Beim Öffnen sofort freigeben");
             if hintergrund::MIT_SYMBOL {
-                ui.label(
-                    RichText::new(if cfg!(windows) {
+                Self::hinweis(
+                    ui,
+                    if cfg!(windows) {
                         "Schließt du das Fenster während der Freigabe, läuft Spreadr im Infobereich der Taskleiste weiter."
                     } else {
                         "Schließt du das Fenster während der Freigabe, läuft Spreadr in der Menüleiste weiter."
-                    })
-                    .color(f.muted)
-                    .size(12.0),
+                    },
                 );
             }
         });
@@ -628,14 +614,13 @@ impl App {
                 &mut e.fernverwaltung,
                 "Steuerung durch die Spreadr-Zentrale erlauben",
             );
-            ui.label(
-                RichText::new(format!(
+            Self::hinweis(
+                ui,
+                format!(
                     "Die Zentrale findet Spreadr automatisch im Netz und meldet sich über Port {}. \
                      Erlaubt sind nur die Server von oben, jede Anfrage ist mit dem Schlüssel signiert.",
                     e.port.wrapping_add(1)
-                ))
-                .color(f.muted)
-                .size(12.0),
+                ),
             );
             ui.horizontal(|ui| {
                 ui.label("Schlüssel");
@@ -779,14 +764,13 @@ impl App {
             Self::karte(ui, "Zentrale", |ui| {
                 if let Some(z) = &self.einst.zentrale {
                     ui.label(RichText::new(&z.name).strong());
-                    ui.label(
-                        RichText::new(format!(
+                    Self::hinweis(
+                        ui,
+                        format!(
                             "{} · Fingerabdruck {} (ML-DSA-65)",
                             z.adresse,
                             z.fingerabdruck.get(..16).unwrap_or("")
-                        ))
-                        .color(f.muted)
-                        .size(12.0),
+                        ),
                     );
                 }
                 if let Some(x) = &offen {
@@ -805,19 +789,14 @@ impl App {
                                 .monospace()
                                 .size(12.0),
                         );
-                        ui.label(
-                            RichText::new(
-                                "Nur verbinden, wenn das deine Zentrale ist (der Fingerabdruck steht \
+                        Self::hinweis(
+                            ui,
+                            "Nur verbinden, wenn das deine Zentrale ist (der Fingerabdruck steht \
                                  dort unter Rechner). Die Zentrale steuert danach die Freigabe dieser \
                                  Grafikkarte.",
-                            )
-                            .color(f.muted)
-                            .size(12.0),
                         );
                         ui.horizontal(|ui| {
-                            let k =
-                                egui::Button::new(RichText::new("Verbinden").color(f.auf_akzent))
-                                    .fill(f.akzent);
+                            let k = Self::hauptknopf(f, "Verbinden");
                             if ui.add(k).clicked() {
                                 let z = self.zustand.clone();
                                 crate::beitritt::bestaetigen(&x.einladung, true, move |t| {
@@ -874,9 +853,7 @@ impl App {
                             ui.spinner();
                             ui.label("Bestätigt, warte auf die Zentrale …");
                         } else {
-                            let k =
-                                egui::Button::new(RichText::new("Code stimmt").color(f.auf_akzent))
-                                    .fill(f.akzent);
+                            let k = Self::hauptknopf(f, "Code stimmt");
                             if ui.add(k).clicked() {
                                 *lokal.lock().unwrap() = Some(true);
                             }
@@ -921,8 +898,7 @@ impl App {
                     ui.label(RichText::new(&fund.name).strong());
                     ui.label(RichText::new(fund.adresse.to_string()).color(f.muted));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        let knopf = egui::Button::new(RichText::new("Koppeln").color(f.auf_akzent))
-                            .fill(f.akzent);
+                        let knopf = Self::hauptknopf(f, "Koppeln");
                         if ui.add_enabled(!beschaeftigt, knopf).clicked() {
                             ziel = Some(std::net::SocketAddr::new(fund.adresse, fund.port));
                         }
@@ -937,8 +913,7 @@ impl App {
                         .hint_text("Adresse der Zentrale, z. B. 192.168.1.10")
                         .desired_width(280.0),
                 );
-                let knopf =
-                    egui::Button::new(RichText::new("Koppeln").color(f.auf_akzent)).fill(f.akzent);
+                let knopf = Self::hauptknopf(f, "Koppeln");
                 if ui.add_enabled(!beschaeftigt, knopf).clicked() {
                     match kopplung::adresse_lesen(&self.server_eingabe) {
                         Ok(a) => ziel = Some(a),
@@ -946,13 +921,12 @@ impl App {
                     }
                 }
             });
-            ui.label(
-                RichText::new(format!(
+            Self::hinweis(
+                ui,
+                format!(
                     "Falls die Suche nichts findet (anderes Netz, mDNS gesperrt). Port {} wird ergänzt.",
                     kopplung::STANDARD_PORT
-                ))
-                .color(f.muted)
-                .size(12.0),
+                ),
             );
         });
         if let Some(z) = ziel {
@@ -965,14 +939,13 @@ impl App {
             } else {
                 ui.label(&self.einst.erlaubt);
             }
-            ui.label(
-                RichText::new(if self.einst.fernverwaltung {
+            Self::hinweis(
+                ui,
+                if self.einst.fernverwaltung {
                     "Fernverwaltung an. Ohne Zentrale lässt sich ein Server weiter unter Einstellungen eintragen."
                 } else {
                     "Fernverwaltung aus. Ohne Zentrale lässt sich ein Server weiter unter Einstellungen eintragen."
-                })
-                .color(f.muted)
-                .size(12.0),
+                },
             );
         });
     }

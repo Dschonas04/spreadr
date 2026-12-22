@@ -1,5 +1,10 @@
 # Änderungen
 
+## 2.3.2
+
+- App: Das Protokoll wuchs unbegrenzt und bestand fast nur aus den Abfragen der Zentrale. Diese Zeilen fallen weg, ab 1 MB beginnt beim Start eine neue Datei.
+- App: Restliche HMAC-Stellen nutzen den Rust-Baukasten, doppelter Code in der Oberfläche zusammengefasst.
+
 ## 2.3.1
 
 - Zentrale: Anmeldung kommt aus dem Go-Baukasten (sso v0.3.1). Die Kekse tragen den App-Namen und kollidieren nicht mehr mit anderen Apps auf demselben Host. Einmal neu anmelden.
