@@ -3,6 +3,7 @@
 package main
 
 import (
+	"cmp"
 	"embed"
 	"encoding/json"
 	"errors"
@@ -10,9 +11,11 @@ import (
 	"io"
 	"io/fs"
 	"log"
+	"maps"
 	"net"
 	"net/http"
 	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -39,9 +42,15 @@ type Konfig struct {
 	LlamaURL     string
 	ModellOrdner string
 	VerbundIni   string
-	Dienst       string
-	RPCKopf      string
-	Build        string
+	// Vom Ansible gepflegte Modellliste, die llama-server vor verbund.ini liest.
+	ModelleIni string
+	// Pfad zu llama-server, nur um die Namen der Grafikkarten zu erfragen (leer = nvidia-smi-Reihenfolge).
+	Programm string
+	// Adresse, unter der Programme llama-server erreichen.
+	Oeffentlich string
+	Dienst      string
+	RPCKopf     string
+	Build       string
 	// Erlaubte Hostnamen im Host-Kopf, dazu immer jede IP-Adresse (gegen DNS-Rebinding).
 	Hosts []string
 	// Adresse für Spreadr-Agenten (Kopplung), leer = aus.
@@ -77,6 +86,9 @@ type Zentrale struct {
 	zerts      *zertifikate
 	agenten    agentenStand
 	bremse     beitrittsBremse
+	// Gerätenamen der Server-Karten, wie llama-server sie zählt.
+	namen       map[string][]string
+	namenEinmal sync.Once
 }
 
 func (z *Zentrale) melden(text string) {
@@ -107,6 +119,9 @@ func main() {
 		Agenten:      umgebung("ZENTRALE_AGENTEN", "0.0.0.0:50054"),
 		TLS:          os.Getenv("ZENTRALE_TLS"),
 	}
+	cfg.ModelleIni = umgebung("LLAMA_MODELLE_INI", filepath.Join(filepath.Dir(cfg.VerbundIni), "modelle.ini"))
+	cfg.Programm = os.Getenv("LLAMA_PROGRAMM")
+	cfg.Oeffentlich = strings.TrimRight(umgebung("LLAMA_OEFFENTLICH", cfg.LlamaURL), "/")
 	cfg.AgentenOrdner = umgebung("ZENTRALE_AGENTEN_ORDNER", cfg.Daten+"/agenten")
 	// Leer gesetzt: kein Neustart durch die Zentrale (übernimmt eine Pfadeinheit).
 	if v, ok := os.LookupEnv("LLAMA_DIENST"); ok {
@@ -186,7 +201,20 @@ func (z *Zentrale) wege() http.Handler {
 	m.HandleFunc("POST /api/geraete/{id}/verbund", z.aenderung(z.imVerbund))
 	m.HandleFunc("POST /api/modelle", z.aenderung(z.modellDazu))
 	m.HandleFunc("DELETE /api/modelle/{name}", z.aenderung(z.modellWeg))
-	m.HandleFunc("POST /api/modelle/{name}/kontext", z.aenderung(z.modellKontext))
+	m.HandleFunc("POST /api/modelle/{name}", z.aenderung(z.modellAendern))
+	m.HandleFunc("POST /api/endpunkte", z.aenderung(z.endpunktSetzen))
+	m.HandleFunc("DELETE /api/endpunkte/{name}", z.aenderung(z.endpunktWeg))
+	m.HandleFunc("POST /api/pruefen/{name}", func(w http.ResponseWriter, r *http.Request) {
+		if !z.darfAendern(w, r) {
+			return
+		}
+		e, err := z.endpunktPruefen(r.PathValue("name"))
+		if err != nil {
+			fehler(w, http.StatusBadGateway, err.Error())
+			return
+		}
+		json200(w, e)
+	})
 	m.HandleFunc("POST /api/server/modelle/{name}/entladen", z.aenderung(func(w http.ResponseWriter, r *http.Request) error {
 		return z.modellSteuern(r.PathValue("name"), false)
 	}))
@@ -257,17 +285,25 @@ func fehler(w http.ResponseWriter, code int, text string) {
 	_ = json.NewEncoder(w).Encode(map[string]string{"fehler": text})
 }
 
-// aenderung: nur aus der eigenen Seite (eigener Kopf, den fremde Seiten ohne CORS nicht
-// setzen dürfen), danach die neue Lage zurück.
+// darfAendern: nur aus der eigenen Seite, erkennbar am eigenen Kopf, den fremde Seiten ohne
+// CORS nicht setzen dürfen.
+func (z *Zentrale) darfAendern(w http.ResponseWriter, r *http.Request) bool {
+	if r.Header.Get("X-Zentrale") != "1" {
+		fehler(w, http.StatusForbidden, "nur aus der Zentrale")
+		return false
+	}
+	// Ohne Anmeldung (weder SSO noch Konto) ändert niemand etwas, außer per Notaus.
+	if !z.sso.Geschuetzt() && !z.sso.Notaus() {
+		fehler(w, http.StatusForbidden, "Bitte zuerst unter „Anmeldung und Konten“ ein Konto anlegen oder SSO einrichten")
+		return false
+	}
+	return true
+}
+
+// aenderung führt eine Änderung aus und schickt danach die neue Lage zurück.
 func (z *Zentrale) aenderung(f func(w http.ResponseWriter, r *http.Request) error) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("X-Zentrale") != "1" {
-			fehler(w, http.StatusForbidden, "nur aus der Zentrale")
-			return
-		}
-		// Ohne Anmeldung (weder SSO noch Konto) ändert niemand etwas, außer per Notaus.
-		if !z.sso.Geschuetzt() && !z.sso.Notaus() {
-			fehler(w, http.StatusForbidden, "Bitte zuerst unter „Anmeldung und Konten“ ein Konto anlegen oder SSO einrichten")
+		if !z.darfAendern(w, r) {
 			return
 		}
 		r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
@@ -323,6 +359,7 @@ func (z *Zentrale) lage(w http.ResponseWriter, r *http.Request) {
 	z.meldMu.Unlock()
 	slices.Reverse(meldungen)
 	nutzer, _ := z.sso.Wer(r)
+	karten := z.karten()
 	json200(w, map[string]any{
 		"version":     version,
 		"geraete":     geraete,
@@ -330,8 +367,11 @@ func (z *Zentrale) lage(w http.ResponseWriter, r *http.Request) {
 		"server":      s,
 		"modelle":     d.Modelle,
 		"automatisch": d.Automatisch,
-		"angewendet":  d.Angewendet,
-		"geplant":     z.rpcListe(),
+		"ausstehend":  z.ausstehend(),
+		"karten":      karten,
+		"belegung":    z.belegungen(d, karten),
+		"endpunkte":   d.Endpunkte,
+		"adresse":     z.cfg.Oeffentlich,
 		"laden":       z.lader.lesen(),
 		"meldungen":   meldungen,
 		"nutzer":      nutzer,
@@ -466,6 +506,13 @@ func (z *Zentrale) imVerbund(w http.ResponseWriter, r *http.Request) error {
 	})
 }
 
+func kontextPruefen(n int) error {
+	if n != 0 && (n < 256 || n > 1<<21) {
+		return errors.New("Kontext zwischen 256 und 2097152 Token")
+	}
+	return nil
+}
+
 func (z *Zentrale) modellDazu(w http.ResponseWriter, r *http.Request) error {
 	var m Modell
 	if err := lesenJSON(r, &m); err != nil {
@@ -478,71 +525,86 @@ func (z *Zentrale) modellDazu(w http.ResponseWriter, r *http.Request) error {
 	if !slices.ContainsFunc(modellDateien(z.cfg.ModellOrdner), func(d ModellDatei) bool { return d.Pfad == m.Datei }) {
 		return errors.New("Datei liegt nicht im Modellordner")
 	}
-	if m.Kontext < 0 || m.Kontext > 1<<20 {
-		return errors.New("Kontext ungültig")
-	}
-	if err := extraPruefen(m.Extra); err != nil {
+	if err := errors.Join(kontextPruefen(m.Kontext), extraPruefen(m.Extra), ortePruefen(m.Orte, z.karten())); err != nil {
 		return err
 	}
-	z.serverMu.RLock()
-	if s := z.serverLage; s != nil {
-		for _, x := range s.Modelle {
-			if x.ID == m.Name && !x.Verbund {
-				z.serverMu.RUnlock()
-				return errors.New("diesen Namen hat schon ein Modell des Servers")
-			}
-		}
+	if z.kenntModell(m.Name) || slices.ContainsFunc(z.daten.lesen().Endpunkte, func(e Endpunkt) bool { return e.Name == m.Name }) {
+		return errors.New("diesen Namen gibt es schon")
 	}
-	z.serverMu.RUnlock()
 	if err := z.daten.aendern(func(d *datenInhalt) error {
-		if slices.ContainsFunc(d.Modelle, func(x Modell) bool { return x.Name == m.Name }) {
-			return errors.New("Name schon vergeben")
-		}
 		d.Modelle = append(d.Modelle, m)
 		return nil
 	}); err != nil {
 		return err
 	}
-	return z.anwenden("Modell "+m.Name+" dazu", true)
+	return z.anwenden("Modell "+m.Name+" eingerichtet", false)
 }
 
+// modellAendern setzt Kontext, Verteilung und weitere Einstellungen. Ein Modell aus modelle.ini
+// bekommt dabei einen eigenen Eintrag, der die Grundlage überdeckt.
+func (z *Zentrale) modellAendern(w http.ResponseWriter, r *http.Request) error {
+	name := r.PathValue("name")
+	var e struct {
+		Kontext     int   `json:"kontext"`
+		Orte        []Ort `json:"orte"`
+		Ausgelagert int   `json:"ausgelagert"`
+	}
+	if err := lesenJSON(r, &e); err != nil {
+		return err
+	}
+	if e.Ausgelagert < 0 || e.Ausgelagert > 999 {
+		return errors.New("ausgelagerte Schichten: 0 bis 999")
+	}
+	if err := errors.Join(kontextPruefen(e.Kontext), ortePruefen(e.Orte, z.karten())); err != nil {
+		return err
+	}
+	grund := z.grundlage()[name]
+	if err := z.daten.aendern(func(d *datenInhalt) error {
+		i := slices.IndexFunc(d.Modelle, func(m Modell) bool { return m.Name == name })
+		if i < 0 {
+			if grund == nil {
+				return errors.New("dieses Modell gibt es nicht")
+			}
+			d.Modelle = append(d.Modelle, Modell{Name: name})
+			i = len(d.Modelle) - 1
+		}
+		m := &d.Modelle[i]
+		m.Kontext, m.Orte = e.Kontext, e.Orte
+		m.Extra = maps.Clone(m.Extra)
+		if m.Extra == nil {
+			m.Extra = map[string]string{}
+		}
+		if len(m.Orte) > 0 {
+			// Alte Verteilung von Hand: gilt nicht mehr, die Zentrale rechnet sie jetzt selbst.
+			delete(m.Extra, "tensor-split")
+		}
+		if alt, _ := strconv.Atoi(cmp.Or(m.Extra["n-cpu-moe"], grund["n-cpu-moe"])); alt != e.Ausgelagert {
+			m.Extra["n-cpu-moe"] = strconv.Itoa(e.Ausgelagert)
+		}
+		return nil
+	}); err != nil {
+		return err
+	}
+	return z.anwenden("Modell "+name+" geändert", false)
+}
+
+// modellWeg nimmt ein eigenes Modell aus der Liste oder setzt eins aus modelle.ini zurück.
 func (z *Zentrale) modellWeg(w http.ResponseWriter, r *http.Request) error {
 	name := r.PathValue("name")
+	bleibt := z.grundlage()[name] != nil
 	if err := z.daten.aendern(func(d *datenInhalt) error {
+		if !bleibt && slices.ContainsFunc(d.Endpunkte, func(e Endpunkt) bool { return e.Modell == name }) {
+			return errors.New("ein Endpunkt zeigt noch auf dieses Modell")
+		}
 		d.Modelle = slices.DeleteFunc(d.Modelle, func(m Modell) bool { return m.Name == name })
 		return nil
 	}); err != nil {
 		return err
 	}
-	return z.anwenden("Modell "+name+" entfernt", true)
-}
-
-// modellKontext ändert den Kontext eines Cluster-Modells; llama-server startet dafür neu.
-func (z *Zentrale) modellKontext(w http.ResponseWriter, r *http.Request) error {
-	name := r.PathValue("name")
-	var e struct{ Kontext int }
-	if err := lesenJSON(r, &e); err != nil {
-		return err
+	if bleibt {
+		return z.anwenden("Modell "+name+" zurückgesetzt", false)
 	}
-	if e.Kontext < 2048 || e.Kontext > 1<<20 {
-		return errors.New("Kontext zwischen 2048 und 1048576 Token")
-	}
-	gefunden := false
-	if err := z.daten.aendern(func(d *datenInhalt) error {
-		for i := range d.Modelle {
-			if d.Modelle[i].Name == name {
-				d.Modelle[i].Kontext = e.Kontext
-				gefunden = true
-			}
-		}
-		if !gefunden {
-			return errors.New("kein Cluster-Modell mit diesem Namen")
-		}
-		return nil
-	}); err != nil {
-		return err
-	}
-	return z.anwenden(fmt.Sprintf("Modell %s: Kontext %d", name, e.Kontext), true)
+	return z.anwenden("Modell "+name+" entfernt", false)
 }
 
 func (z *Zentrale) automatikSetzen(w http.ResponseWriter, r *http.Request) error {

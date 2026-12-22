@@ -23,7 +23,8 @@ enum Seite {
 struct Farben {
     bg: Color32,
     flaeche: Color32,
-    seitenleiste: Color32,
+    kopf: Color32,
+    leiste: Color32,
     text: Color32,
     muted: Color32,
     rand: Color32,
@@ -35,34 +36,37 @@ struct Farben {
     auf_akzent: Color32,
 }
 
+// Dieselben Töne wie in der Zentrale (zentrale/web/app.css).
 const HELL: Farben = Farben {
-    bg: Color32::from_rgb(0xf7, 0xf7, 0xf6),
+    bg: Color32::WHITE,
     flaeche: Color32::WHITE,
-    seitenleiste: Color32::from_rgb(0xef, 0xef, 0xed),
-    text: Color32::from_rgb(0x37, 0x35, 0x2f),
-    muted: Color32::from_rgb(0x86, 0x84, 0x7f),
-    rand: Color32::from_rgb(0xe2, 0xe2, 0xdf),
-    hover: Color32::from_rgb(0xe7, 0xe7, 0xe4),
-    akzent: Color32::from_rgb(0x25, 0x25, 0x23),
-    gut: Color32::from_rgb(0x25, 0x25, 0x23),
-    warn: Color32::from_rgb(0x6b, 0x69, 0x64),
-    schlecht: Color32::from_rgb(0x25, 0x25, 0x23),
+    kopf: Color32::from_rgb(0x1d, 0x4f, 0x7c),
+    leiste: Color32::from_rgb(0xe9, 0xee, 0xf4),
+    text: Color32::from_rgb(0x17, 0x22, 0x2e),
+    muted: Color32::from_rgb(0x56, 0x65, 0x74),
+    rand: Color32::from_rgb(0xc3, 0xce, 0xd9),
+    hover: Color32::from_rgb(0xe9, 0xee, 0xf4),
+    akzent: Color32::from_rgb(0x17, 0x67, 0xb0),
+    gut: Color32::from_rgb(0x26, 0x74, 0x3a),
+    warn: Color32::from_rgb(0x9a, 0x52, 0x00),
+    schlecht: Color32::from_rgb(0xb3, 0x26, 0x1e),
     auf_akzent: Color32::WHITE,
 };
 
 const DUNKEL: Farben = Farben {
-    bg: Color32::from_rgb(0x1f, 0x1f, 0x1e),
-    flaeche: Color32::from_rgb(0x2a, 0x2a, 0x28),
-    seitenleiste: Color32::from_rgb(0x19, 0x19, 0x18),
-    text: Color32::from_rgb(0xe6, 0xe5, 0xe2),
-    muted: Color32::from_rgb(0x9a, 0x98, 0x92),
-    rand: Color32::from_rgb(0x3a, 0x3a, 0x37),
-    hover: Color32::from_rgb(0x33, 0x33, 0x30),
-    akzent: Color32::from_rgb(0xec, 0xeb, 0xe8),
-    gut: Color32::from_rgb(0xec, 0xeb, 0xe8),
-    warn: Color32::from_rgb(0xb4, 0xb2, 0xac),
-    schlecht: Color32::from_rgb(0xec, 0xeb, 0xe8),
-    auf_akzent: Color32::from_rgb(0x1f, 0x1f, 0x1e),
+    bg: Color32::from_rgb(0x1b, 0x26, 0x32),
+    flaeche: Color32::from_rgb(0x1b, 0x26, 0x32),
+    kopf: Color32::from_rgb(0x16, 0x3a, 0x5a),
+    leiste: Color32::from_rgb(0x24, 0x31, 0x40),
+    text: Color32::from_rgb(0xe2, 0xe9, 0xf0),
+    muted: Color32::from_rgb(0x9d, 0xac, 0xbb),
+    rand: Color32::from_rgb(0x3d, 0x4e, 0x60),
+    hover: Color32::from_rgb(0x2d, 0x3b, 0x4a),
+    akzent: Color32::from_rgb(0x3a, 0x80, 0xc0),
+    gut: Color32::from_rgb(0x7c, 0xc9, 0x8f),
+    warn: Color32::from_rgb(0xee, 0xb2, 0x5c),
+    schlecht: Color32::from_rgb(0xff, 0x9d, 0x95),
+    auf_akzent: Color32::WHITE,
 };
 
 pub struct App {
@@ -77,7 +81,6 @@ pub struct App {
     adressen: Vec<String>,
     bild: Option<std::path::PathBuf>,
     bild_angefordert: bool,
-    logo: Option<egui::TextureHandle>,
     minimieren: bool,
     verwaltung: Option<Verwaltung>,
     einst_stand: u64,
@@ -116,13 +119,6 @@ impl App {
         if bild.is_none() {
             aktualisierung::pruefen(neuer.clone());
         }
-        let logo = crate::logo_rgba(64).map(|(w, h, px)| {
-            cc.egui_ctx.load_texture(
-                "logo",
-                egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &px),
-                egui::TextureOptions::LINEAR,
-            )
-        });
         let mut app = Self {
             dienst,
             zustand,
@@ -140,7 +136,6 @@ impl App {
             adressen: dienst::eigene_adressen(),
             bild,
             bild_angefordert: false,
-            logo,
             // Windows startet dann schon unsichtbar, macOS legt das Fenster ins Dock.
             minimieren: autostart::ist_hintergrund_start() && !cfg!(windows),
             verwaltung: None,
@@ -193,9 +188,9 @@ impl App {
     fn stil(ctx: &egui::Context) {
         let f = Self::farben(ctx);
         let mut s = (*ctx.global_style()).clone();
-        s.spacing.item_spacing = Vec2::new(8.0, 8.0);
-        s.spacing.button_padding = Vec2::new(12.0, 6.0);
-        s.spacing.interact_size.y = 30.0;
+        s.spacing.item_spacing = Vec2::new(8.0, 6.0);
+        s.spacing.button_padding = Vec2::new(10.0, 4.0);
+        s.spacing.interact_size.y = 26.0;
         // Feste Bildlaufleiste mit eigenem Platz, damit sie nicht über Zahlen am rechten Rand liegt.
         s.spacing.scroll = egui::style::ScrollStyle::solid();
         s.spacing.scroll.bar_width = 6.0;
@@ -210,73 +205,91 @@ impl App {
         v.hyperlink_color = f.akzent;
         for w in [&mut v.widgets.inactive, &mut v.widgets.noninteractive] {
             w.bg_stroke = Stroke::new(1.0_f32, f.rand);
-            w.corner_radius = CornerRadius::same(4);
+            w.corner_radius = CornerRadius::same(2);
         }
         v.widgets.inactive.weak_bg_fill = f.flaeche;
         v.widgets.inactive.bg_fill = f.flaeche;
         v.widgets.hovered.weak_bg_fill = f.hover;
         v.widgets.hovered.bg_fill = f.hover;
         v.widgets.hovered.bg_stroke = Stroke::new(1.0_f32, f.rand);
-        v.widgets.hovered.corner_radius = CornerRadius::same(4);
-        v.widgets.active.corner_radius = CornerRadius::same(4);
+        v.widgets.hovered.corner_radius = CornerRadius::same(2);
+        v.widgets.active.corner_radius = CornerRadius::same(2);
         v.widgets.noninteractive.bg_stroke = Stroke::new(1.0_f32, f.rand);
         ctx.set_global_style(s);
     }
 
-    /// Abschnitt ohne Kasten: kleine Überschrift, Inhalt auf derselben Fläche, feine Linie darunter.
+    /// Abschnitt mit Überschrift, darunter eine Linie.
     fn karte(ui: &mut egui::Ui, titel: &str, inhalt: impl FnOnce(&mut egui::Ui)) {
         let f = Self::farben(ui.ctx());
-        ui.add_space(6.0);
-        ui.label(
-            RichText::new(titel.to_uppercase())
-                .color(f.muted)
-                .size(11.0)
-                .strong()
-                .extra_letter_spacing(0.6),
-        );
-        ui.add_space(6.0);
+        ui.label(RichText::new(titel).size(14.0).strong());
+        ui.add_space(2.0);
         ui.scope(|ui| {
             ui.set_width(ui.available_width());
             inhalt(ui);
         });
-        ui.add_space(14.0);
+        ui.add_space(8.0);
         let breite = ui.available_width();
         let (r, _) = ui.allocate_exact_size(Vec2::new(breite, 1.0), egui::Sense::hover());
         ui.painter()
             .hline(r.x_range(), r.center().y, Stroke::new(1.0_f32, f.rand));
-        ui.add_space(10.0);
+        ui.add_space(6.0);
     }
 
-    fn seitenleiste(&mut self, aussen: &mut egui::Ui) {
+    /// Kopfzeile mit den Bereichen als Reiter, wie in der Zentrale.
+    fn kopfzeile(&mut self, aussen: &mut egui::Ui) {
         let f = Self::farben(aussen.ctx());
-        egui::Panel::left("seitenleiste")
-            .exact_size(200.0)
+        egui::Panel::top("kopf")
+            .exact_size(38.0)
             .resizable(false)
-            .frame(egui::Frame::new().fill(f.seitenleiste).inner_margin(12))
+            .show_separator_line(false)
+            .frame(
+                egui::Frame::new()
+                    .fill(f.kopf)
+                    .inner_margin(egui::Margin::symmetric(12, 0)),
+            )
             .show(aussen, |ui| {
-                ui.horizontal(|ui| {
-                    if let Some(t) = &self.logo {
-                        ui.add(egui::Image::new(t).fit_to_exact_size(Vec2::splat(26.0)));
+                ui.horizontal_centered(|ui| {
+                    ui.spacing_mut().item_spacing.x = 0.0;
+                    ui.label(
+                        RichText::new("Spreadr")
+                            .strong()
+                            .size(14.0)
+                            .color(Color32::WHITE),
+                    );
+                    ui.add_space(18.0);
+                    for (s, name) in [
+                        (Seite::Freigabe, "Freigabe"),
+                        (Seite::Server, "Server"),
+                        (Seite::Einstellungen, "Einstellungen"),
+                        (Seite::Protokoll, "Protokoll"),
+                    ] {
+                        let aktiv = self.seite == s;
+                        let text = RichText::new(name).size(13.0).color(if aktiv {
+                            f.text
+                        } else {
+                            Color32::from_rgb(0xdb, 0xe8, 0xf4)
+                        });
+                        let knopf = egui::Button::new(if aktiv { text.strong() } else { text })
+                            .fill(if aktiv { f.bg } else { f.kopf })
+                            .stroke(Stroke::NONE)
+                            .corner_radius(CornerRadius::ZERO)
+                            .min_size(Vec2::new(0.0, 38.0));
+                        if ui.add(knopf).clicked() {
+                            self.seite = s;
+                        }
                     }
-                    ui.label(RichText::new("Spreadr").strong().size(17.0));
                 });
-                ui.add_space(14.0);
-                for (s, name) in [
-                    (Seite::Freigabe, "Freigabe"),
-                    (Seite::Server, "Server"),
-                    (Seite::Einstellungen, "Einstellungen"),
-                    (Seite::Protokoll, "Protokoll"),
-                ] {
-                    let aktiv = self.seite == s;
-                    let knopf = egui::Button::new(RichText::new(name).size(14.0))
-                        .fill(if aktiv { f.hover } else { Color32::TRANSPARENT })
-                        .stroke(Stroke::NONE)
-                        .min_size(Vec2::new(ui.available_width(), 30.0));
-                    if ui.add(knopf).clicked() {
-                        self.seite = s;
-                    }
-                }
-                ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
+            });
+        egui::Panel::bottom("fuss")
+            .exact_size(24.0)
+            .resizable(false)
+            .frame(
+                egui::Frame::new()
+                    .fill(f.leiste)
+                    .inner_margin(egui::Margin::symmetric(12, 0)),
+            )
+            .show(aussen, |ui| {
+                ui.horizontal_centered(|ui| {
                     ui.label(
                         RichText::new(format!("Version {}", env!("CARGO_PKG_VERSION")))
                             .color(f.muted)
@@ -284,6 +297,16 @@ impl App {
                     );
                 });
             });
+    }
+
+    /// Weboberfläche der gekoppelten Zentrale.
+    fn verwaltung_adresse(&self) -> Option<String> {
+        let z = self.einst.zentrale.as_ref()?;
+        let rechner = z
+            .adresse
+            .rsplit_once(':')
+            .map_or(z.adresse.as_str(), |x| x.0);
+        Some(format!("https://{rechner}:8430"))
     }
 
     fn seite_freigabe(&mut self, ui: &mut egui::Ui) {
@@ -308,7 +331,7 @@ impl App {
         if let Some(n) = neuer {
             egui::Frame::new()
                 .fill(f.akzent.gamma_multiply(0.10))
-                .corner_radius(CornerRadius::same(4))
+                .corner_radius(CornerRadius::same(2))
                 .inner_margin(egui::Margin::symmetric(12, 8))
                 .show(ui, |ui| {
                     ui.set_width(ui.available_width());
@@ -332,7 +355,11 @@ impl App {
             };
             ui.horizontal(|ui| {
                 let (r, _) = ui.allocate_exact_size(Vec2::splat(12.0), egui::Sense::hover());
-                ui.painter().circle_filled(r.center(), 5.0, farbe);
+                ui.painter().rect_filled(
+                    egui::Rect::from_center_size(r.center(), Vec2::splat(9.0)),
+                    CornerRadius::ZERO,
+                    farbe,
+                );
                 ui.label(RichText::new(text).color(farbe).size(15.0));
             });
             if phase == Phase::Vorbereitung {
@@ -350,23 +377,26 @@ impl App {
                 }
             }
             ui.add_space(6.0);
-            let (beschriftung, fuell) = if laeuft {
-                ("Freigabe beenden", f.schlecht)
-            } else {
-                ("Grafikkarte freigeben", f.akzent)
-            };
-            let knopf =
-                egui::Button::new(RichText::new(beschriftung).color(f.auf_akzent).size(14.0))
-                    .fill(fuell)
-                    .min_size(Vec2::new(200.0, 34.0));
-            if ui.add(knopf).clicked() {
-                let mut d = self.dienst.lock().unwrap();
-                if laeuft {
-                    d.stoppen();
+            ui.horizontal(|ui| {
+                let knopf = if laeuft {
+                    egui::Button::new("Freigabe beenden")
                 } else {
-                    d.starten(self.einst.clone());
+                    Self::hauptknopf(f, "Grafikkarte freigeben")
+                };
+                if ui.add(knopf).clicked() {
+                    let mut d = self.dienst.lock().unwrap();
+                    if laeuft {
+                        d.stoppen();
+                    } else {
+                        d.starten(self.einst.clone());
+                    }
                 }
-            }
+                if let Some(a) = self.verwaltung_adresse()
+                    && ui.button("Modelle verwalten").clicked()
+                {
+                    ui.ctx().open_url(egui::OpenUrl::new_tab(a));
+                }
+            });
             ui.add_space(8.0);
             ui.separator();
             if aktiv.is_empty() {
@@ -417,7 +447,7 @@ impl App {
                         egui::pos2(r.left(), r.top() + 19.0),
                         Vec2::new(breite, 8.0),
                     );
-                    p.rect_filled(spur, CornerRadius::same(4), f.muted.gamma_multiply(0.25));
+                    p.rect_filled(spur, CornerRadius::ZERO, f.muted.gamma_multiply(0.25));
                     let farbe = if anteil > 0.9 {
                         f.schlecht
                     } else if anteil > 0.7 {
@@ -427,7 +457,7 @@ impl App {
                     };
                     let mut voll = spur;
                     voll.set_width((breite * anteil).max(if anteil > 0.0 { 4.0 } else { 0.0 }));
-                    p.rect_filled(voll, CornerRadius::same(4), farbe);
+                    p.rect_filled(voll, CornerRadius::ZERO, farbe);
                 };
                 let gb = |mib: u64| format!("{:.1} GB", mib as f64 / 1024.0);
                 for g in &a.grafik {
@@ -1045,13 +1075,13 @@ impl eframe::App for App {
             hintergrund::verstecken(ctx);
         }
         Self::stil(ctx);
-        self.seitenleiste(ui);
+        self.kopfzeile(ui);
         let f = Self::farben(ctx);
         egui::CentralPanel::default()
             .frame(egui::Frame::new().fill(f.bg).inner_margin(egui::Margin {
-                left: 32,
+                left: 14,
                 right: 10,
-                top: 24,
+                top: 14,
                 bottom: 24,
             }))
             .show(ui, |ui| {

@@ -1,6 +1,6 @@
 [package]
 name = "spreadr"
-version = "2.3.2"
+version = "2.4.0"
 edition = "2024"
 description = "Leiht die Grafikkarte dieses Rechners per llama.cpp-RPC an einen Sprachmodell-Server im Netz"
 license = "MIT"

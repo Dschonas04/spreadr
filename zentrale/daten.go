@@ -21,23 +21,27 @@ type Geraet struct {
 	Schluessel string `json:"schluessel"`
 	// ImVerbund: wenn freigegeben, nimmt der Server diesen Rechner mit.
 	ImVerbund bool `json:"im_verbund"`
+	// Karten, wie zuletzt gemeldet: so lässt sich ein Modell auch verteilen, wenn der Rechner aus ist.
+	Karten []SpreadrGeraet `json:"karten,omitempty"`
 }
 
-// Modell läuft im Verbund, also über die Server-Grafikkarten und die Spreadr-Rechner.
+// Modell ist ein von der Zentrale verwaltetes Modell: entweder ein eigenes oder eins aus
+// modelle.ini mit geänderten Werten (dann sind leere Felder die der Grundlage).
 type Modell struct {
 	Name    string `json:"name"`
 	Datei   string `json:"datei"`
 	Kontext int    `json:"kontext"`
 	// Weitere Einstellungen für den llama-server-Abschnitt, etwa override-kv.
 	Extra map[string]string `json:"extra,omitempty"`
+	// Orte ist die feste Verteilung, leer heißt selbst verteilen.
+	Orte []Ort `json:"orte,omitempty"`
 }
 
 type datenInhalt struct {
-	Geraete     []Geraet `json:"geraete"`
-	Modelle     []Modell `json:"modelle"`
-	Automatisch bool     `json:"automatisch"`
-	// Zuletzt in verbund.ini geschrieben, zum Vergleich nach einem Neustart.
-	Angewendet []string `json:"angewendet"`
+	Geraete     []Geraet   `json:"geraete"`
+	Modelle     []Modell   `json:"modelle"`
+	Automatisch bool       `json:"automatisch"`
+	Endpunkte   []Endpunkt `json:"endpunkte,omitempty"`
 	// Einladungen aus Agent-Downloads (mit Geheimnis, deshalb Datei nur 0600).
 	Einladungen []Einladung `json:"einladungen,omitempty"`
 }
@@ -91,7 +95,7 @@ func (x *Daten) lesen() datenInhalt {
 	d := x.d
 	d.Geraete = slices.Clone(d.Geraete)
 	d.Modelle = slices.Clone(d.Modelle)
-	d.Angewendet = slices.Clone(d.Angewendet)
+	d.Endpunkte = slices.Clone(d.Endpunkte)
 	d.Einladungen = slices.Clone(d.Einladungen)
 	return d
 }

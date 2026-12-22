@@ -10,8 +10,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"maps"
-	"net"
 	"net/http"
 	"os"
 	"os/exec"
@@ -25,65 +23,37 @@ import (
 
 var modellName = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
 
-// rpcListe sind die Rechner, die gerade freigeben und im Verbund sein sollen.
-func (z *Zentrale) rpcListe() []string {
-	var l []string
-	for _, g := range z.daten.geraete() {
-		lage := z.lagen.holen(g.ID)
-		if !g.ImVerbund || lage.Zustand == nil || lage.Zustand.Phase != "laeuft" {
-			continue
-		}
-		if z.server.RPCProtokoll != "" && lage.Zustand.RPCProtokoll != "" &&
-			hauptversion(lage.Zustand.RPCProtokoll) != hauptversion(z.server.RPCProtokoll) {
-			continue
-		}
-		l = append(l, net.JoinHostPort(g.Adresse, strconv.Itoa(lage.Zustand.RPCPort)))
-	}
-	slices.Sort(l)
-	return l
-}
-
 func hauptversion(v string) string {
 	h, _, _ := strings.Cut(strings.TrimPrefix(v, "v"), ".")
 	return h
 }
 
-// iniText baut verbund.ini.
-func iniText(modelle []Modell, rpc []string) string {
-	var b strings.Builder
-	b.WriteString("\n; Von der Spreadr-Zentrale geschrieben, nicht von Hand ändern.\n")
-	for _, m := range modelle {
-		fmt.Fprintf(&b, "\n[%s]\nmodel = %s\n", m.Name, m.Datei)
-		if len(rpc) > 0 {
-			fmt.Fprintf(&b, "rpc = %s\n", strings.Join(rpc, ","))
-		}
-		if m.Kontext > 0 {
-			fmt.Fprintf(&b, "ctx-size = %d\n", m.Kontext)
-		}
-		for _, k := range slices.Sorted(maps.Keys(m.Extra)) {
-			fmt.Fprintf(&b, "%s = %s\n", k, m.Extra[k])
-		}
-	}
-	return b.String()
+// geplanteIni ist verbund.ini, wie sie nach den Daten und den Rechnern jetzt aussehen soll.
+func (z *Zentrale) geplanteIni() string {
+	return iniText(z.daten.lesen(), z.grundlage(), z.helferListe())
+}
+
+// ausstehend: der llama-server läuft noch mit einem älteren Stand.
+func (z *Zentrale) ausstehend() bool {
+	alt, _ := os.ReadFile(z.cfg.VerbundIni)
+	return string(alt) != z.geplanteIni()
 }
 
 // anwenden schreibt verbund.ini und startet llama-server neu, wenn sich etwas ändert.
 func (z *Zentrale) anwenden(grund string, erzwingen bool) error {
 	z.anwendenMu.Lock()
 	defer z.anwendenMu.Unlock()
-	d := z.daten.lesen()
-	rpc := z.rpcListe()
-	text := iniText(d.Modelle, rpc)
+	text := z.geplanteIni()
 	alt, _ := os.ReadFile(z.cfg.VerbundIni)
 	if string(alt) == text && !erzwingen {
+		z.melden(grund)
 		return nil
 	}
 	// An Ort und Stelle schreiben: eine systemd-Pfadeinheit kann so auf die Änderung warten.
 	if err := os.WriteFile(z.cfg.VerbundIni, []byte(text), 0o644); err != nil {
 		return err
 	}
-	_ = z.daten.aendern(func(x *datenInhalt) error { x.Angewendet = rpc; return nil })
-	z.melden(fmt.Sprintf("%s: Cluster %s, llama-server startet neu", grund, beschreibeRPC(rpc)))
+	z.melden(grund + ", llama-server startet neu")
 	if z.cfg.Dienst == "" {
 		// Neustart übernimmt eine Pfadeinheit (die Zentrale läuft dann ohne Rechte).
 		return nil
@@ -96,38 +66,25 @@ func (z *Zentrale) anwenden(grund string, erzwingen bool) error {
 	return nil
 }
 
-func beschreibeRPC(rpc []string) string {
-	if len(rpc) == 0 {
-		return "nur Server-Grafikkarten"
-	}
-	return strings.Join(rpc, ", ")
-}
-
-// automatisch passt den Verbund an, sobald sich die freigebenden Rechner geändert haben
-// und das 20 Sekunden so bleibt (kein Neustart bei jedem Wackler).
+// automatisch schreibt verbund.ini neu, sobald Rechner dazukommen oder wegfallen, die ein
+// Modell braucht, und das 20 Sekunden so bleibt (kein Neustart bei jedem Wackler).
 func (z *Zentrale) automatisch() {
-	var kandidat []string
+	var kandidat string
 	var seit time.Time
 	for range time.Tick(5 * time.Second) {
-		d := z.daten.lesen()
-		if !d.Automatisch || len(d.Modelle) == 0 {
-			kandidat = nil
+		if !z.daten.lesen().Automatisch || !z.ausstehend() {
+			kandidat = ""
 			continue
 		}
-		jetzt := z.rpcListe()
-		if slices.Equal(jetzt, d.Angewendet) {
-			kandidat = nil
-			continue
-		}
-		if !slices.Equal(jetzt, kandidat) {
+		if jetzt := z.geplanteIni(); jetzt != kandidat {
 			kandidat, seit = jetzt, time.Now()
 			continue
 		}
 		if time.Since(seit) >= 20*time.Second {
-			if err := z.anwenden("Automatisch", false); err != nil {
+			if err := z.anwenden("Rechner haben sich geändert", false); err != nil {
 				z.melden("Fehler: " + err.Error())
 			}
-			kandidat = nil
+			kandidat = ""
 		}
 	}
 }
@@ -214,6 +171,8 @@ func (z *Zentrale) serverAbfragen() {
 	defer abbruch()
 	if aus, err := exec.CommandContext(ctx, "nvidia-smi", "--query-gpu=name,memory.total,memory.used",
 		"--format=csv,noheader,nounits").Output(); err == nil {
+		z.namenEinmal.Do(func() { z.namen = kartenNamen(z.cfg.Programm) })
+		vergeben := map[string]int{}
 		for i, zeile := range strings.Split(strings.TrimSpace(string(aus)), "\n") {
 			t := strings.Split(zeile, ",")
 			if len(t) != 3 {
@@ -221,9 +180,14 @@ func (z *Zentrale) serverAbfragen() {
 			}
 			gesamt, _ := strconv.ParseUint(strings.TrimSpace(t[1]), 10, 64)
 			belegt, _ := strconv.ParseUint(strings.TrimSpace(t[2]), 10, 64)
-			s.Grafik = append(s.Grafik, SpreadrGeraet{Name: fmt.Sprintf("CUDA%d", i),
-				Beschreibung: strings.TrimSpace(t[0]), GesamtMiB: gesamt, FreiMiB: gesamt - min(belegt, gesamt)})
+			typ, name := strings.TrimSpace(t[0]), fmt.Sprintf("CUDA%d", i)
+			if l := z.namen[typ]; vergeben[typ] < len(l) {
+				name = l[vergeben[typ]]
+				vergeben[typ]++
+			}
+			s.Grafik = append(s.Grafik, SpreadrGeraet{Name: name, Beschreibung: typ, GesamtMiB: gesamt, FreiMiB: gesamt - min(belegt, gesamt)})
 		}
+		slices.SortFunc(s.Grafik, func(a, b SpreadrGeraet) int { return strings.Compare(a.Name, b.Name) })
 	}
 	s.Dateien = modellDateien(z.cfg.ModellOrdner)
 	s.FreiPlatte = freierPlatz(z.cfg.ModellOrdner)
@@ -360,7 +324,7 @@ func (z *Zentrale) startBeobachten(name string) {
 				return
 			case m.Gescheitert && i > 0:
 				if m.Verbund {
-					z.melden("Modell " + name + " konnte nicht starten: zu wenig Speicher im Cluster für Modell und Kontext. Kontext verkleinern oder mehr Rechner in den Cluster nehmen.")
+					z.melden("Modell " + name + " konnte nicht starten: zu wenig Speicher auf den gewählten Karten. Kontext verkleinern oder auf mehr Karten verteilen.")
 				} else {
 					z.melden("Modell " + name + " konnte nicht starten: zu wenig Grafikspeicher.")
 				}

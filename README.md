@@ -98,14 +98,17 @@ a cable is worth it.
 Instead of maintaining the `--rpc` line by hand, run the Spreadr hub (Spreadr-Zentrale) on the
 server. It is a web interface:
 
-<p align="center"><img src="docs/zentrale.png" width="720" alt="Spreadr hub: the pool"></p>
+<p align="center"><img src="docs/zentrale.png" width="720" alt="Spreadr hub: which model runs on which card"></p>
 
 - **Finds Spreadr machines on the network** (mDNS) and pairs with them.
 - **Controls the machines:** sharing on and off, build, flavour, devices, keep awake.
-- **Builds the pool:** models that should run across all cards go into the pool. The hub
-  writes a `verbund.ini` with `rpc = ...` per model and restarts llama-server. When a machine
-  comes or goes, it adjusts this by itself (can be turned off). All other models stay on the
-  server's own cards.
+- **Placement plan:** models are rows, graphics cards are columns. A click puts a model on a
+  card, on one machine or spread over several, with a share per card. "Processor only" works
+  too. The hub writes a `verbund.ini` with `rpc`, `device` and `tensor-split` per model and
+  restarts llama-server. If a machine a model needs is off, the model waits for it.
+- **Models from your own preset file** can be placed as well and reset to their defaults.
+- **Endpoints:** fixed names such as `standard` that point to a model. Repoint one and your
+  programs keep working unchanged.
 - **Downloads models** from Hugging Face, including split ones.
 - **Sign-in** via OpenID Connect (Keycloak and others) or local accounts.
 
@@ -113,7 +116,7 @@ Spreadr is the agent, the hub is the head.
 
 ### Agents from the hub (no code)
 
-Under **Rechner → Agenten herunterladen** (machines, download agents) the hub offers Spreadr
+Under **Rechner → Rechner hinzufügen** (machines, add machine) the hub offers Spreadr
 for Windows (installer or single file), macOS and Linux. Every download carries its own
 invitation (7 days, one machine): install and start it, Spreadr joins the hub by itself and
 shows up under **Rechner**.
@@ -205,6 +208,8 @@ Environment=LLAMA_URL=http://127.0.0.1:8080
 Environment=LLAMA_MODELLE=/srv/llama/models
 Environment=VERBUND_INI=/srv/llama/verbund.ini
 Environment=LLAMA_BUILD=b13019
+Environment=LLAMA_PROGRAMM=/opt/llama.cpp/llama-server
+Environment=LLAMA_OEFFENTLICH=https://llama.example:11434
 Environment=LLAMA_RPC_KOPF=/opt/llama.cpp-src/ggml/include/ggml-rpc.h
 ExecStart=/usr/local/bin/spreadr-zentrale
 StateDirectory=spreadr-zentrale

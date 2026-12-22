@@ -14,6 +14,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -176,6 +177,11 @@ func (l *Lagen) vergessen(id string) {
 	delete(l.m, id)
 }
 
+// gleicheKarte vergleicht ohne den freien Speicher, der sich ständig ändert.
+func gleicheKarte(a, b SpreadrGeraet) bool {
+	return a.Name == b.Name && a.GesamtMiB == b.GesamtMiB && kartenName(a.Beschreibung) == kartenName(b.Beschreibung)
+}
+
 // abfragen fragt alle Geräte gleichzeitig ab.
 func (z *Zentrale) abfragen() {
 	var wg sync.WaitGroup
@@ -185,6 +191,16 @@ func (z *Zentrale) abfragen() {
 			defer wg.Done()
 			st, err := anfrage(g, http.MethodGet, "/api/zustand", nil)
 			z.lagen.setzen(g.ID, st, err)
+			if st != nil && len(st.Geraete) > 0 && !slices.EqualFunc(g.Karten, st.Geraete, gleicheKarte) {
+				_ = z.daten.aendern(func(d *datenInhalt) error {
+					for i := range d.Geraete {
+						if d.Geraete[i].ID == g.ID {
+							d.Geraete[i].Karten = st.Geraete
+						}
+					}
+					return nil
+				})
+			}
 		}(g)
 	}
 	wg.Wait()

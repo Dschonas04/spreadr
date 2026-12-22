@@ -1,5 +1,15 @@
 # Änderungen
 
+## 2.4.0
+
+- Zentrale: Belegungsplan. Modelle stehen in Zeilen, alle Grafikkarten in Spalten. Ein Klick legt fest, auf welchen Karten ein Modell liegt, der Anteil je Karte ist einstellbar, auch „nur Prozessor“ geht. Vorher gab es nur alle Rechner oder keinen.
+- Zentrale: Auch die Modelle aus modelle.ini lassen sich verteilen und auf die Vorgabe zurücksetzen.
+- Zentrale: Endpunkte. Feste Namen wie „standard“, die auf ein Modell zeigen und sich umstellen lassen, ohne die Programme zu ändern. Mit Prüfung (Dauer und Tempo).
+- Zentrale: Fehlt ein Rechner, den ein Modell fest braucht, wartet das Modell auf ihn, statt beim Start zu scheitern.
+- Zentrale: Die beiden Karten des Servers waren vertauscht benannt (nvidia-smi zählt anders als CUDA). Neue Variable LLAMA_PROGRAMM.
+- Neues Aussehen in Zentrale und App: Tabellen, gerade Kanten, Blau statt Schwarz und Grau. Farbe zeigt, welcher Rechner rechnet.
+- App: Knopf „Modelle verwalten“ öffnet die Zentrale.
+
 ## 2.3.2
 
 - App: Das Protokoll wuchs unbegrenzt und bestand fast nur aus den Abfragen der Zentrale. Diese Zeilen fallen weg, ab 1 MB beginnt beim Start eine neue Datei.

@@ -1,0 +1,11 @@
+{
+  "name": "Spreadr",
+  "short_name": "Spreadr",
+  "lang": "de",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#e9eef4",
+  "theme_color": "#1d4f7c",
+  "icons": [{ "src": "/statisch/zeichen.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

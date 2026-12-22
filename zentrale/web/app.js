@@ -1,490 +1,376 @@
-// Spreadr-Zentrale: holt alle drei Sekunden die Lage und zeichnet die aktuelle Seite.
-(function () {
-  "use strict";
-  var lage = null, seite = "verbund", offen = {};
+// Spreadr: holt alle drei Sekunden die Lage der Zentrale und zeichnet den offenen Bereich.
+"use strict";
+(() => {
+  const el = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+  const zahl = (n, stellen = 0) => Number(n).toLocaleString("de-DE", { minimumFractionDigits: stellen, maximumFractionDigits: stellen });
+  const gb = (mib) => zahl(mib / 1024, 1) + " GB";
+  const MIB = 1048576;
+  const BEREICHE = ["modelle", "endpunkte", "rechner", "protokoll"];
+  const CPU = "server/CPU";
 
-  function esc(s) {
-    return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
-      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+  let lage = null, bereich = "modelle", gewaehlt = {}, entwurf = null, pruefung = {};
+
+  // ---- Verbindung zur Zentrale ----
+  async function api(methode, pfad, daten) {
+    const a = await fetch(pfad, {
+      method: methode,
+      headers: { "X-Zentrale": "1", ...(daten === undefined ? {} : { "Content-Type": "application/json" }) },
+      body: daten === undefined ? undefined : JSON.stringify(daten),
     });
+    if (a.status === 401) { location.href = "/sso/seite?ziel=/"; throw new Error("Bitte anmelden"); }
+    const j = await a.json().catch(() => ({}));
+    if (!a.ok) throw new Error(j.fehler || `Fehler ${a.status}`);
+    return j;
   }
-  function gb(mib) { return (mib / 1024).toFixed(1).replace(".", ",") + " GB"; }
-  function gbBytes(b) { return (b / 1073741824).toFixed(1).replace(".", ",") + " GB"; }
-  function el(id) { return document.getElementById(id); }
-
-  function melden(text, gut) {
-    var m = el("meldung");
-    m.textContent = text;
-    m.className = gut ? "hinweis gut" : "fehler schlecht";
-    m.hidden = false;
+  async function tun(methode, pfad, daten, text) {
+    try {
+      lage = await api(methode, pfad, daten);
+      if (text) melden(text);
+      return true;
+    } catch (e) { melden(e.message, true); return false; } finally { zeichnen(); }
+  }
+  function melden(text, fehler) {
+    const m = el("meldung");
+    m.textContent = text; m.className = fehler ? "fehler" : ""; m.hidden = false;
     clearTimeout(melden.t);
-    melden.t = setTimeout(function () { m.hidden = true; }, gut ? 3500 : 9000);
+    melden.t = setTimeout(() => { m.hidden = true; }, fehler ? 10000 : 4000);
   }
 
-  function api(methode, pfad, daten) {
-    var o = { method: methode, headers: { "X-Zentrale": "1" } };
-    if (daten !== undefined) { o.headers["Content-Type"] = "application/json"; o.body = JSON.stringify(daten); }
-    return fetch(pfad, o).then(function (a) {
-      if (a.status === 401) { location.href = "/sso/seite?ziel=/"; throw new Error("Bitte anmelden"); }
-      return a.json().then(function (j) {
-        if (!a.ok) throw new Error(j.fehler || ("Fehler " + a.status));
-        return j;
-      });
-    });
-  }
+  // ---- Daten aufbereiten ----
+  const pfad = (name) => encodeURIComponent(name);
+  const schluessel = (o) => `${o.geraet}/${o.karte}`;
+  const server = () => lage.server || {};
+  const karten = () => lage.karten || [];
+  const farbe = (geraet) => `--farbe:var(--r${Math.max(0, [...new Set(karten().map((k) => k.geraet))].indexOf(geraet)) % 5})`;
+  const kurz = (n) => String(n || "").replace(/\.(fritz\.box|local|lan|home)$/i, "");
 
-  function aktion(methode, pfad, daten, gutText, knopf) {
-    if (knopf) knopf.disabled = true;
-    return api(methode, pfad, daten).then(function (j) {
-      lage = j; zeichnen(true);
-      if (gutText) melden(gutText, true);
-    }).catch(function (e) { melden(e.message, false); })
-      .finally(function () { if (knopf) knopf.disabled = false; });
+  function modelle() {
+    const l = new Map();
+    for (const m of server().modelle || []) l.set(m.id, { name: m.id, status: m.status, gescheitert: m.gescheitert, datei: m.datei, kontext: m.kontext, ruhe: m.ruhe });
+    for (const m of lage.modelle || []) {
+      const x = l.get(m.name) || { name: m.name, status: "fehlt" };
+      l.set(m.name, { ...x, datei: m.datei || x.datei, kontext: m.kontext || x.kontext });
+    }
+    return [...l.values()].map((m) => {
+      const d = (server().dateien || []).find((x) => x.pfad === m.datei);
+      return { ...m, mib: d ? d.bytes / MIB : 0, belegung: (lage.belegung || {})[m.name] || { orte: [] } };
+    }).sort((a, b) => a.name.localeCompare(b.name));
   }
-
-  // ---- Bausteine ----
-  function phase(z, fehlerText) {
-    if (!z) return '<span class="zustand schlecht">' + esc(fehlerText || "nicht erreichbar") + "</span>";
-    var m = { laeuft: ["gut", "freigegeben"], vorbereitung: ["warn", z.schritt || "bereitet vor"], aus: ["", "nicht freigegeben"], fehler: ["schlecht", "Fehler"] }[z.phase] || ["", z.phase];
-    return '<span class="zustand ' + m[0] + '">' + esc(m[1]) + "</span>";
+  function stand(m) {
+    if (m.belegung.wartet) return ["warn", "wartet auf " + m.belegung.wartet.join(", ")];
+    if (m.gescheitert) return ["schlecht", "Start gescheitert"];
+    return { loaded: ["gut", "geladen"], loading: ["warn", "lädt"], sleeping: ["ruht", "schläft"], unloaded: ["", "aus"], fehlt: ["warn", "nach Neustart"] }[m.status] || ["", m.status];
   }
+  const standText = ([art, text]) => `<span class="stand ${art}" title="${esc(text)}">${esc(text)}</span>`;
 
-  function gpuListe(liste) {
-    if (!liste || !liste.length) return '<div class="muted klein">Grafikkarten erscheinen nach dem ersten Freigeben.</div>';
-    return liste.map(function (g) {
-      var name = g.beschreibung.replace(/\s*\(.*\)$/, "");
-      return '<div class="gpu">' + esc(name) + ' <span class="muted">' + esc(g.name) +
-        (g.gesamt_mib ? ", " + gb(g.gesamt_mib) + (g.frei_mib != null ? ", frei " + gb(g.frei_mib) : "") : "") + "</span></div>";
+  // ---- Modelle: Belegungsplan ----
+  function anteile(m) {
+    const orte = entwurf && entwurf.name === m.name && entwurf.fest ? prozent(entwurf.orte) : m.belegung.orte || [];
+    return new Map(orte.map((o) => [schluessel(o), o.anteil]));
+  }
+  function prozent(orte) {
+    const s = orte.reduce((a, o) => a + (o.anteil || 0), 0) || 1;
+    return orte.map((o) => ({ ...o, anteil: 100 * (o.anteil || 0) / s }));
+  }
+  function modelleZeichnen() {
+    const k = karten(), gruppen = [];
+    for (const x of k) {
+      const g = gruppen.find((y) => y.geraet === x.geraet);
+      if (g) g.n++; else gruppen.push({ geraet: x.geraet, wo: x.wo, n: 1, bereit: x.bereit });
+    }
+    const l = lage.laden || {};
+    const werkzeug = `<div class="werkzeug"><button data-tat="einrichten">Modell einrichten</button><button data-tat="laden">Modell herunterladen</button>` +
+      (l.laeuft ? `<span>${esc(l.datei)}: ${zahl(l.gesamt ? 100 * l.fertig / l.gesamt : 0)} %</span>` : "") +
+      `<label class="haken rechts"><input type="checkbox" data-tat="automatik"${lage.automatisch ? " checked" : ""}> Neu verteilen, wenn Rechner kommen oder gehen</label></div>`;
+    const kopf = `<thead><tr><th rowspan="2">Modell</th><th rowspan="2">Zustand</th><th rowspan="2" class="zahl">Größe</th><th rowspan="2" class="zahl">Kontext</th>` +
+      gruppen.map((g) => `<th class="wo" colspan="${g.n + (g.geraet === "server" ? 1 : 0)}" style="${farbe(g.geraet)}"><span title="${esc(g.wo)}">${esc(g.wo)}</span></th>`).join("") + "</tr><tr>" +
+      gruppen.map((g) => k.filter((x) => x.geraet === g.geraet).map((x) =>
+        `<th class="karte${x.bereit ? "" : " weg"}" style="${farbe(x.geraet)}"><b>${esc(x.name)}</b>${x.bereit ? `${gb(x.belegt_mib)} von ${gb(x.gesamt_mib)}` : "nicht freigegeben"}` +
+        `<span class="fuell"><i style="width:${Math.min(100, 100 * x.belegt_mib / Math.max(1, x.gesamt_mib))}%"></i></span></th>`).join("") +
+        (g.geraet === "server" ? `<th class="karte" style="--farbe:var(--neben)"><b>Prozessor</b>Arbeitsspeicher</th>` : "")).join("") + "</tr></thead>";
+    const spalten = gruppen.flatMap((g) => [...k.filter((x) => x.geraet === g.geraet), ...(g.geraet === "server" ? [{ geraet: "server", karte: "CPU", wo: "Server", name: "Prozessor", bereit: true }] : [])]);
+    const zeilen = modelle().map((m) => {
+      const a = anteile(m), b = m.belegung;
+      const fest = entwurf && entwurf.name === m.name ? entwurf.fest : b.fest;
+      return `<tr data-wahl="${esc(m.name)}" aria-selected="${gewaehlt.modelle === m.name}"><td><button class="name" data-tat="waehlen">${esc(m.name)}</button></td>` +
+        `<td>${standText(stand(m))}</td><td class="zahl">${m.mib ? gb(m.mib) : ""}</td><td class="zahl">${m.kontext ? zahl(m.kontext) : ""}</td>` +
+        spalten.map((s) => {
+          const w = a.get(schluessel(s)), cpu = s.karte === "CPU";
+          const inhalt = w ? `<i style="width:${cpu ? 100 : w}%"></i><span>${cpu ? "ganz" : zahl(w) + " %"}</span>`
+            : cpu && b.ausgelagert ? `<span title="Experten dieser Schichten liegen im Arbeitsspeicher">${b.ausgelagert} Schichten</span>` : "";
+          return `<td class="feld${fest ? "" : " frei"}${s.bereit ? "" : " weg"}" style="${cpu ? "--farbe:var(--neben)" : farbe(s.geraet)}">` +
+            `<button data-tat="feld" data-karte="${esc(schluessel(s))}" aria-pressed="${Boolean(w)}" aria-label="${esc(`${m.name} auf ${s.wo} ${s.name}`)}">${inhalt}</button></td>`;
+        }).join("") + "</tr>";
     }).join("");
+    return werkzeug + `<table class="plan">${kopf}<tbody>${zeilen || `<tr><td colspan="9" class="leer">llama-server meldet keine Modelle.</td></tr>`}</tbody></table>`;
   }
 
-  // Auslastung eines Rechners als kleine Balken.
-  function auslastung(a) {
-    if (!a) return "";
-    function zeile(titel, anteil, text) {
-      var p = Math.max(0, Math.min(100, Math.round(anteil * 100)));
-      var k = p > 90 ? "s3" : p > 70 ? "s4" : "s0";
-      return '<div class="last"><span class="klein">' + esc(titel) + '</span><span class="muted klein">' + esc(text) + '</span></div><div class="balken"><span class="' + k + '" style="width:' + p + '%"></span></div>';
-    }
-    var h = '<div class="auslastung">';
-    (a.grafik || []).forEach(function (g) {
-      h += zeile(g.name.replace(/^(NVIDIA )?GeForce /, ""), g.belegt_mib / Math.max(1, g.gesamt_mib), gb(g.belegt_mib) + " / " + gb(g.gesamt_mib) + (g.last != null ? ", Last " + g.last + " %" : ""));
-    });
-    h += zeile("Arbeitsspeicher", a.ram_belegt_mib / Math.max(1, a.ram_gesamt_mib), gb(a.ram_belegt_mib) + " / " + gb(a.ram_gesamt_mib));
-    h += zeile("Prozessor", a.cpu / 100, Math.round(a.cpu) + " %");
-    return h + "</div>";
+  // Der Entwurf hält Änderungen, bis „Übernehmen“ sie abschickt.
+  function entwerfen(m) {
+    const b = m.belegung;
+    return { name: m.name, fest: b.fest, orte: (b.orte || []).map((o) => ({ ...o, anteil: Math.round(o.anteil) })), kontext: m.kontext || 0, ausgelagert: b.ausgelagert || 0, offen: false };
+  }
+  function nachSpeicher(orte) {
+    const mitte = orte.map((o) => ({ ...o, anteil: (karten().find((k) => schluessel(k) === schluessel(o)) || { gesamt_mib: 1 }).gesamt_mib }));
+    return prozent(mitte).map((o) => ({ ...o, anteil: Math.round(o.anteil) }));
+  }
+  function karteUmschalten(s) {
+    const [geraet, karte] = [s.slice(0, s.indexOf("/")), s.slice(s.indexOf("/") + 1)];
+    const war = entwurf.orte.some((o) => schluessel(o) === s);
+    let orte = entwurf.orte.filter((o) => schluessel(o) !== s && schluessel(o) !== CPU);
+    if (s === CPU) orte = war ? orte : [{ geraet, karte, anteil: 100 }];
+    else { if (!war) orte.push({ geraet, karte }); orte = nachSpeicher(orte); }
+    if (!orte.length) return melden("Ein Modell braucht mindestens einen Platz.", true);
+    Object.assign(entwurf, { orte, fest: true, offen: true });
   }
 
-  // Grafikspeicher im Cluster: Server-Karten und Rechner, die gerade mitmachen.
-  function speicherTeile() {
-    var teile = [], geplant = lage.geplant || [];
-    ((lage.server && lage.server.grafik) || []).forEach(function (g) {
-      teile.push({ name: g.beschreibung.replace("NVIDIA GeForce ", ""), mib: g.gesamt_mib, wo: "Server" });
-    });
-    (lage.geraete || []).forEach(function (g) {
-      var z = g.zustand;
-      if (!z || !z.geraete) return;
-      var dabei = geplant.some(function (a) { return a.indexOf(g.adresse + ":") === 0; });
-      if (!dabei) return;
-      z.geraete.forEach(function (x) {
-        teile.push({ name: x.beschreibung.replace(/\s*\(.*\)$/, "").replace("NVIDIA GeForce ", ""), mib: x.frei_mib || x.gesamt_mib || 0, wo: kurzName(g.name) });
+  function modellDetail(m) {
+    const e = entwurf, dabei = new Map(e.orte.map((o) => [schluessel(o), o.anteil])), teile = new Map(prozent(e.orte).map((o) => [schluessel(o), o.anteil]));
+    const cpu = dabei.has(CPU);
+    const zeilen = karten().map((k) => {
+      const s = schluessel(k), an = dabei.has(s), mib = an && !cpu ? m.mib * teile.get(s) / 100 : 0, voll = mib > k.gesamt_mib * .95 && !e.ausgelagert;
+      return `<tr style="${farbe(k.geraet)}"><td><label class="haken"><input type="checkbox" data-ort="${esc(s)}"${an ? " checked" : ""}${e.fest ? "" : " disabled"}> ${esc(k.wo)}, ${esc(k.name)}</label></td>` +
+        `<td><input type="number" min="1" max="100" data-anteil="${esc(s)}" value="${an ? dabei.get(s) : ""}"${an && e.fest ? "" : " disabled"} aria-label="Anteil in Prozent"> %</td>` +
+        `<td><span class="balken${voll ? " voll" : ""}"><i style="width:${Math.min(100, 100 * mib / Math.max(1, k.gesamt_mib))}%"></i></span></td>` +
+        `<td class="zahl${voll ? " schlecht" : ""}">${an ? `${gb(mib)} von ${gb(k.gesamt_mib)}` : gb(k.gesamt_mib)}</td></tr>`;
+    }).join("") + `<tr><td colspan="4"><label class="haken"><input type="checkbox" data-ort="${CPU}"${cpu ? " checked" : ""}${e.fest ? "" : " disabled"}> Server, nur Prozessor und Arbeitsspeicher (langsam)</label></td></tr>`;
+    const laeuft = m.status === "loaded" || m.status === "loading" || m.status === "sleeping";
+    const knoepfe = (e.offen ? `<button class="haupt" data-tat="uebernehmen">Übernehmen</button><button data-tat="verwerfen">Verwerfen</button>` : "") +
+      (m.status === "fehlt" ? "" : m.status === "sleeping" ? `<button data-tat="starten">Wecken</button>` : laeuft ? "" : `<button data-tat="starten">Starten</button>`) +
+      (laeuft ? `<button data-tat="entladen">Entladen</button>` : "") +
+      (m.belegung.grundlage ? (m.belegung.geaendert ? `<button data-tat="entfernen">Zurücksetzen</button>` : "") : `<button data-tat="entfernen">Entfernen</button>`);
+    const namen = (lage.endpunkte || []).filter((x) => x.modell === m.name).map((x) => x.name);
+    return `<div class="titel"><h2>${esc(m.name)}</h2>${standText(stand(m))}<span class="rechts">${knoepfe}</span></div>` +
+      `<div class="spalten"><div><h2>Verteilung</h2><p class="wahl"><label><input type="radio" name="art" data-art="frei"${e.fest ? "" : " checked"}> ${m.belegung.grundlage ? "Vorgabe des Servers" : "Selbst verteilen"}</label>` +
+      `<label><input type="radio" name="art" data-art="fest"${e.fest ? " checked" : ""}> Feste Karten</label></p><table class="verteilen">${zeilen}</table>` +
+      `${m.belegung.wartet && m.belegung.grundlage ? `<p class="warn">Bis ${esc(m.belegung.wartet.join(", "))} da ist, gilt die Vorgabe des Servers.</p>` : ""}<p class="neben">Gezählt sind die Gewichte. Der Kontext braucht zusätzlich Speicher${e.ausgelagert ? ", ausgelagerte Schichten entsprechend weniger" : ""}.</p></div>` +
+      `<div><h2>Einstellungen</h2><div class="felder"><label for="f-kontext">Kontext (Token)</label><span><input type="number" id="f-kontext" data-feld="kontext" min="0" step="1024" value="${e.kontext}"></span>` +
+      `<label for="f-aus">Schichten auslagern</label><span><input type="number" id="f-aus" data-feld="ausgelagert" min="0" max="999" value="${e.ausgelagert}"></span>` +
+      `<span></span><span class="neben">Legt bei MoE-Modellen die Experten der ersten Schichten in den Arbeitsspeicher.</span>` +
+      `<span class="neben">Datei</span><span>${esc((m.datei || "").split("/").pop())}</span>` +
+      `<span class="neben">Endpunkte</span><span>${namen.length ? esc(namen.join(", ")) : `<a href="#endpunkte">keiner</a>`}</span></div></div></div>`;
+  }
+
+  // ---- Endpunkte ----
+  function endpunkteZeichnen() {
+    const m = modelle(), l = lage.endpunkte || [], a = lage.adresse;
+    const wahl = (w) => m.map((x) => `<option${x.name === w ? " selected" : ""}>${esc(x.name)}</option>`).join("");
+    const erg = (n) => { const p = pruefung[n]; return !p ? "" : p === true ? "prüft …" : p.fehler ? `<span class="schlecht">${esc(p.fehler)}</span>` : `<span class="gut">antwortet</span> nach ${zahl(p.sekunden, 1)} s, ${zahl(p.tempo)} Token/s`; };
+    return `<div class="werkzeug"><button data-tat="endpunkt-neu">Endpunkt anlegen</button></div>` +
+      `<table><thead><tr><th>Name</th><th>Zeigt auf</th><th>Zustand</th><th>Prüfung</th><th></th></tr></thead><tbody>` +
+      (l.map((e) => { const x = m.find((y) => y.name === e.modell); return `<tr data-endpunkt="${esc(e.name)}"><td><strong>${esc(e.name)}</strong></td><td><select data-tat="umstellen" aria-label="Modell für ${esc(e.name)}">${wahl(e.modell)}</select></td>` +
+        `<td>${x ? standText(stand(x)) : `<span class="schlecht">Modell fehlt</span>`}</td><td>${erg(e.name)}</td><td class="zahl"><button data-tat="pruefen">Prüfen</button> <button data-tat="endpunkt-weg">Löschen</button></td></tr>`; }).join("") ||
+        `<tr><td colspan="5" class="neben">Noch keiner. Ein Endpunkt ist ein fester Modellname für deine Programme: Zeigt er später auf ein anderes Modell, musst du dort nichts ändern.</td></tr>`) +
+      `</tbody></table><div class="inhalt"><h2>Adressen</h2><dl class="felder">` +
+      [["Chat (OpenAI)", "/v1/chat/completions"], ["Nachrichten (Anthropic)", "/v1/messages"], ["Embeddings", "/v1/embeddings"], ["Modellliste", "/v1/models"]].map(([t, p]) =>
+        `<dt>${t}</dt><dd><code>${esc(a + p)}</code> <button class="text" data-kopie="${esc(a + p)}">Kopieren</button></dd>`).join("") +
+      `</dl></div><div class="inhalt"><p class="neben">Im Feld <code>model</code> steht der Name eines Endpunkts oder direkt der eines Modells. Das Modell lädt bei der ersten Anfrage.</p></div>`;
+  }
+
+  // ---- Rechner ----
+  const PHASE = { laeuft: ["gut", "freigegeben"], aus: ["", "nicht freigegeben"], fehler: ["schlecht", "Fehler"] };
+  const phase = (g) => !g.zustand ? ["schlecht", g.fehler || "nicht erreichbar"] : g.zustand.phase === "vorbereitung" ? ["warn", g.zustand.schritt || "bereitet vor"] : PHASE[g.zustand.phase] || ["", g.zustand.phase];
+  const datum = (t) => new Date(t).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" });
+  function rechnerZeichnen() {
+    const zeile = (id, name, st, k, cpu, ram) => `<tr${id ? ` data-wahl="${esc(id)}" aria-selected="${gewaehlt.rechner === id}"` : ""}><td>${id ? `<button class="name" data-tat="waehlen">${esc(name)}</button>` : `<strong>${esc(name)}</strong>`}</td>` +
+      `<td>${standText(st)}</td><td>${k.map((x) => esc(x.name)).join("<br>")}</td><td class="zahl">${k.map((x) => x.bereit ? `${gb(x.belegt_mib)} von ${gb(x.gesamt_mib)}` : gb(x.gesamt_mib)).join("<br>")}</td><td class="zahl">${cpu}</td><td class="zahl">${ram}</td></tr>`;
+    const s = server(), anfragen = lage.anfragen || [], neu = lage.gefunden || [];
+    return `<div class="werkzeug"><button data-tat="spreadr-laden">Rechner hinzufügen</button><button data-tat="koppeln">Von Hand koppeln</button></div>` +
+      (anfragen.length ? `<div class="inhalt"><h2>Möchten sich koppeln</h2><p class="neben">Nur bestätigen, wenn Spreadr auf dem Rechner denselben Code zeigt.</p><table>${anfragen.map((x) =>
+        `<tr data-anfrage="${esc(x.id)}"><td><strong>${esc(x.name)}</strong></td><td>${esc(x.adresse)}</td><td>Code <strong>${esc(x.code)}</strong></td><td class="zahl"><button class="haupt" data-tat="bestaetigen">Bestätigen</button> <button data-tat="ablehnen">Ablehnen</button></td></tr>`).join("")}</table></div>` : "") +
+      `<table><thead><tr><th>Rechner</th><th>Zustand</th><th>Grafikkarte</th><th class="zahl">Grafikspeicher belegt</th><th class="zahl">Prozessor</th><th class="zahl">Arbeitsspeicher</th></tr></thead><tbody>` +
+      zeile("", "Server", s.erreichbar ? ["gut", "llama-server läuft"] : ["schlecht", "llama-server antwortet nicht"], karten().filter((k) => k.geraet === "server"), "", "") +
+      (lage.geraete || []).map((g) => { const a = g.zustand && g.zustand.auslastung; return zeile(g.id, kurz(g.name), phase(g), karten().filter((k) => k.geraet === g.id), a ? zahl(a.cpu) + " %" : "", a ? `${gb(a.ram_belegt_mib)} von ${gb(a.ram_gesamt_mib)}` : ""); }).join("") +
+      `</tbody></table>` +
+      (neu.length ? `<div class="inhalt"><h2>Im Netz gefunden, noch nicht gekoppelt</h2><p>${neu.map((f) => `${esc(kurz(f.name))} (${esc(f.adresse)})`).join(", ")}. In Spreadr auf dem Rechner unter „Server“ diese Zentrale wählen.</p></div>` : "");
+  }
+  function rechnerDetail(g) {
+    const z = g.zustand, e = (z && z.einstellungen) || {}, s = server();
+    const arten = !z || z.system !== "macos" ? [["Automatisch", "Automatisch"], ["Cuda13", "NVIDIA CUDA 13"], ["Cuda12", "NVIDIA CUDA 12"], ["Vulkan", "Vulkan"], ["Cpu", "Nur Prozessor"]] : [["Automatisch", "Automatisch"], ["Metal", "Apple Metal"]];
+    const an = z && z.phase === "laeuft", haupt = (v) => String(v || "").replace(/^v/, "").split(".")[0];
+    const passt = !z || !z.rpc_protokoll || !s.rpc_protokoll || haupt(z.rpc_protokoll) === haupt(s.rpc_protokoll);
+    return `<div class="titel"><h2>${esc(kurz(g.name))}</h2>${standText(phase(g))}<span class="rechts">` +
+      (z ? `<button class="haupt" data-tat="r-speichern">Speichern</button><button data-tat="freigabe" data-an="${!an}">${an ? "Freigabe beenden" : "Freigeben"}</button>` : "") + `<button data-tat="r-entfernen">Entfernen</button></span></div>` +
+      `<div class="spalten"><div><h2>Einstellungen</h2>` + (passt ? "" : `<p class="schlecht">Der RPC-Dienst passt nicht zum Server. Build auf ${esc(s.build)} stellen.</p>`) + (z && z.fehler ? `<p class="schlecht">${esc(z.fehler)}</p>` : "") +
+      `<p><label class="haken"><input type="checkbox" data-tat="verbund"${g.im_verbund ? " checked" : ""}> Bei Modellen ohne feste Karten mitrechnen</label></p>` +
+      (z ? `<div class="felder"><label for="r-build">llama.cpp-Build</label><span><input id="r-build" value="${esc(e.build)}" placeholder="neuester"> <span class="neben">Server: ${esc(s.build || "?")}</span></span>` +
+        `<label for="r-art">Fassung</label><span><select id="r-art">${arten.map(([w, t]) => `<option value="${w}"${e.variante === w ? " selected" : ""}>${t}</option>`).join("")}</select></span>` +
+        `<label for="r-geraete">Nur diese Karten</label><span><input id="r-geraete" value="${esc(e.geraete)}" placeholder="alle"></span>` +
+        `<span></span><label class="haken"><input type="checkbox" id="r-wach"${e.wach_halten ? " checked" : ""}> Wach halten, solange freigegeben</label></div>` : `<p class="neben">Einstellen geht, sobald der Rechner an ist.</p>`) +
+      `</div><div><h2>Angaben</h2><dl class="felder"><dt>Adresse</dt><dd>${esc(g.adresse)}</dd>` +
+      (z ? `<dt>System</dt><dd>${esc({ windows: "Windows", macos: "macOS", linux: "Linux" }[z.system] || z.system)}</dd><dt>Spreadr</dt><dd>${esc(z.lendr)}</dd><dt>Verbindungen</dt><dd>${(z.verbunden || []).length} offen, ${z.abgewiesen} abgewiesen</dd>` : "") + `</dl></div></div>`;
+  }
+
+  // ---- Dialoge ----
+  function dialog(titel, rumpf, knopf, ja) {
+    const d = el("dialog");
+    d.innerHTML = `<form method="dialog"><h2>${esc(titel)}</h2><div class="rumpf">${rumpf}</div><div class="unten">${knopf ? `<button class="haupt" value="ja">${esc(knopf)}</button>` : ""}<button value="" formnovalidate>${knopf ? "Abbrechen" : "Schließen"}</button></div></form>`;
+    d.querySelector("form").onsubmit = async (ev) => {
+      if (!ev.submitter || ev.submitter.value !== "ja") return;
+      ev.preventDefault();
+      ev.submitter.disabled = true;
+      const gut = await ja(Object.fromEntries(new FormData(ev.target)));
+      ev.submitter.disabled = false;
+      if (gut) d.close();
+    };
+    d.showModal();
+  }
+  const fragen = (titel, text, knopf, ja) => dialog(titel, `<p>${esc(text)}</p>`, knopf, ja);
+
+  const TATEN = {
+    einrichten() {
+      const frei = server().dateien || [];
+      if (!frei.length) return melden("Im Modellordner liegt noch keine GGUF-Datei.", true);
+      const vorschlag = (d) => d.name.toLowerCase().replace(/[^a-z0-9._-]/g, "-");
+      dialog("Modell einrichten", `<label>Datei<select name="datei">${frei.map((d) => `<option value="${esc(d.pfad)}">${esc(d.name)} (${gb(d.bytes / MIB)})</option>`).join("")}</select></label>` +
+        `<label>Name<input name="name" required pattern="[a-z0-9][a-z0-9._\\-]*" value="${esc(vorschlag(frei[0]))}"></label><label>Kontext (Token)<input name="kontext" type="number" min="256" value="32768"></label>` +
+        `<label>Weitere Einstellungen, je Zeile <code>schlüssel = wert</code><textarea name="extra" rows="3" placeholder="temp = 0.7"></textarea></label><p class="neben">Die Karten wählst du danach im Belegungsplan.</p>`, "Einrichten", async (f) => {
+        const extra = Object.fromEntries(f.extra.split("\n").map((z) => z.split(/=(.*)/s).slice(0, 2).map((t) => t.trim())).filter((z) => z.length === 2 && z[0]));
+        const gut = await tun("POST", "/api/modelle", { datei: f.datei, name: f.name, kontext: Number(f.kontext), extra }, "Modell eingerichtet");
+        if (gut) { waehlen(f.name); }
+        return gut;
       });
-    });
-    return teile;
-  }
-
-  function speicherBalken(teile, bedarfMib) {
-    var summe = teile.reduce(function (s, t) { return s + t.mib; }, 0);
-    var skala = Math.max(summe, bedarfMib || 0) || 1;
-    var html = '<div class="balken" title="' + gb(summe) + '">' + teile.map(function (t, i) {
-      return '<span class="s' + (i % 5) + '" style="width:' + (100 * t.mib / skala) + '%"></span>';
-    }).join("") + "</div>";
-    html += '<div class="legende">' + teile.map(function (t, i) {
-      return '<span><i class="s' + (i % 5) + '" style="background:' + farbe(i) + '"></i>' + esc(t.name) + " (" + esc(t.wo) + ") " + gb(t.mib) + "</span>";
-    }).join("") + "</div>";
-    return html;
-  }
-  function farbe(i) {
-    return ["var(--akzent)", "var(--gut)", "var(--warn)", "var(--info)", "var(--rand2)"][i % 5];
-  }
-
-  // ---- Seiten ----
-  function kurzName(n) { return String(n || "").replace(/\.(fritz\.box|local|lan|home)$/i, ""); }
-  function dauer(sek) {
-    if (!sek) return "nie";
-    return sek % 60 === 0 ? (sek / 60) + " min" : sek + " s";
-  }
-  // Status eines Server-Modells als Pille.
-  function modellStatus(st, gescheitert) {
-    var m = {
-      loaded: ["gut", "geladen", "belegt gerade Grafikspeicher"],
-      loading: ["warn", "lädt …", "wird gerade geladen"],
-      sleeping: ["info", "schläft", "Grafikspeicher frei, wacht bei der nächsten Anfrage auf"],
-      unloaded: ["", "aus", "lädt bei der nächsten Anfrage"]
-    }[st] || ["", st || "?", ""];
-    if (gescheitert && st === "unloaded") m = ["schlecht", "Start gescheitert", "zu wenig Speicher für Modell und Kontext, siehe Protokoll"];
-    return '<span class="zustand ' + m[0] + '" title="' + esc(m[2]) + '">' + esc(m[1]) + "</span>";
-  }
-  function serverModelle() { return ((lage.server || {}).modelle || []); }
-  function ruheZeit() {
-    var r = serverModelle().map(function (m) { return m.ruhe || 0; }).filter(Boolean);
-    return r.length ? Math.max.apply(null, r) : 0;
-  }
-  function dateiGroesse(pfad) {
-    var d = ((lage.server || {}).dateien || []).filter(function (x) { return x.pfad === pfad; })[0];
-    return d ? d.bytes : 0;
-  }
-  function entladenKnopf(m) {
-    var h = "";
-    if (m.status === "unloaded" || m.status === "sleeping")
-      h += '<button class="klein' + (m.status === "sleeping" ? " primaer" : "") + '" data-starten="' + esc(m.id) + '" title="Jetzt in den Grafikspeicher laden">' + (m.status === "sleeping" ? "Wecken" : "Starten") + "</button>";
-    if (m.status === "loaded" || m.status === "sleeping")
-      h += '<button class="klein leise" data-entladen="' + esc(m.id) + '" title="Sofort aus dem Speicher nehmen">Entladen</button>';
-    return h;
-  }
-
-  // Alle Grafikkarten, die gerade zählen: Server immer, Rechner nur, wenn sie im Cluster laufen.
-  function karten() {
-    var k = [], geplant = lage.geplant || [];
-    ((lage.server && lage.server.grafik) || []).forEach(function (g) {
-      k.push({ wo: "Server", name: g.beschreibung.replace(/^(NVIDIA )?GeForce /, ""), gesamt: g.gesamt_mib, belegt: g.gesamt_mib - (g.frei_mib || 0), dabei: true });
-    });
-    (lage.geraete || []).forEach(function (g) {
-      var z = g.zustand, a = z && z.auslastung;
-      var dabei = geplant.some(function (x) { return x.indexOf(g.adresse + ":") === 0; });
-      var liste = a && a.grafik && a.grafik.length ? a.grafik.map(function (x) { return { name: x.name, gesamt: x.gesamt_mib, belegt: x.belegt_mib }; })
-        : z && z.geraete ? z.geraete.map(function (x) { return { name: x.beschreibung.replace(/\s*\(.*\)$/, ""), gesamt: x.gesamt_mib, belegt: x.gesamt_mib - (x.frei_mib || 0) }; }) : [];
-      liste.forEach(function (x) {
-        k.push({ wo: kurzName(g.name), name: x.name.replace(/^(NVIDIA )?GeForce /, ""), gesamt: x.gesamt || 0, belegt: x.belegt || 0, dabei: dabei, aus: !z || z.phase !== "laeuft" });
+      el("dialog").querySelector("[name=datei]").onchange = (ev) => { el("dialog").querySelector("[name=name]").value = vorschlag(frei[ev.target.selectedIndex]); };
+    },
+    laden() {
+      const l = lage.laden || {};
+      if (l.laeuft) return dialog("Modell herunterladen", `<p>${esc(l.datei)}${l.teile > 1 ? `, Teil ${l.teil} von ${l.teile}` : ""}</p><progress max="100" value="${l.gesamt ? 100 * l.fertig / l.gesamt : 0}"></progress><p>${gb(l.fertig / MIB)} von ${gb(l.gesamt / MIB)}${l.tempo ? `, ${zahl(l.tempo / MIB)} MB/s` : ""}</p>`, "Download abbrechen", () => tun("DELETE", "/api/laden", undefined, "Abgebrochen"));
+      dialog("Modell herunterladen", (l.fehler ? `<p class="schlecht">${esc(l.datei)}: ${esc(l.fehler)}</p>` : "") + `<label>Link zur GGUF-Datei, etwa von Hugging Face<input name="adresse" type="url" required placeholder="https://huggingface.co/…/modell-Q4_K_M.gguf"></label><p class="neben">Bei geteilten Modellen die erste Datei, der Rest kommt mit. Frei auf dem Server: ${gb((server().frei_platte || 0) / MIB)}.</p>`,
+        "Herunterladen", (f) => tun("POST", "/api/laden", { adresse: f.adresse }, "Download läuft"));
+    },
+    automatik: (t) => tun("POST", "/api/verbund/automatisch", { an: t.checked }),
+    waehlen() { /* erledigt der Klick auf die Zeile */ },
+    feld(t) { karteUmschalten(t.dataset.karte); zeichnen(true); },
+    async uebernehmen() {
+      const { name, fest, orte, kontext, ausgelagert } = entwurf;
+      if (await tun("POST", `/api/modelle/${pfad(name)}`, { kontext, ausgelagert, orte: fest ? orte : [] }, `${name} geändert`)) { entwurf = null; zeichnen(true); }
+    },
+    verwerfen() { entwurf = null; zeichnen(true); },
+    starten: () => tun("POST", `/api/server/modelle/${pfad(gewaehlt.modelle)}/starten`, undefined, "Wird gestartet"),
+    entladen: () => tun("POST", `/api/server/modelle/${pfad(gewaehlt.modelle)}/entladen`, undefined, "Entladen"),
+    entfernen() {
+      const n = gewaehlt.modelle, grund = lage.belegung[n].grundlage;
+      fragen(grund ? "Zurücksetzen" : "Modell entfernen", grund ? `${n} bekommt wieder die Vorgabe des Servers.` : `${n} verschwindet aus der Liste. Die Datei bleibt auf dem Server.`, grund ? "Zurücksetzen" : "Entfernen", async () => {
+        const gut = await tun("DELETE", `/api/modelle/${pfad(n)}`, undefined, grund ? "Zurückgesetzt" : "Entfernt");
+        if (gut) { entwurf = null; zeichnen(true); }
+        return gut;
       });
-    });
-    return k;
-  }
-
-  function speicherkarte() {
-    var k = karten();
-    if (!k.length) return '<p class="muted">Der Server meldet keine Grafikkarte.</p>';
-    var groesste = Math.max.apply(null, k.map(function (x) { return x.gesamt; })) || 1;
-    var summe = 0, belegt = 0;
-    var zeilen = k.map(function (x) {
-      if (x.dabei) { summe += x.gesamt; belegt += x.belegt; }
-      var b = 100 * Math.min(x.belegt, x.gesamt) / Math.max(1, x.gesamt);
-      if (b < 3) b = 0; // ein paar hundert MB Treiberreste nicht als Belegung zeichnen
-      return '<div class="tank' + (x.dabei ? "" : " abseits") + '">' +
-        '<div class="tank-wo">' + esc(x.wo) + "</div>" +
-        '<div class="tank-koerper" style="width:' + (100 * x.gesamt / groesste) + '%" title="' + esc(x.name) + ": " + gb(x.belegt) + " von " + gb(x.gesamt) + ' belegt">' +
-        '<div class="tank-fuellung" style="width:' + b + '%"></div>' +
-        '<span class="tank-name">' + esc(x.name) + '</span><span class="tank-zahl">' + gb(x.gesamt) + "</span></div></div>";
-    }).join("");
-    return '<section class="speicherkarte"><div class="speicher-summe"><span class="gross">' + gb(summe).replace(" GB", "") + '</span><span class="einheit">GB Grafikspeicher</span>' +
-      '<span class="muted">' + (belegt > 512 ? gb(belegt) + " davon belegt" : "gerade alles frei") + "</span></div>" + zeilen +
-      (k.some(function (x) { return !x.dabei; }) ? '<p class="muted klein">Blasse Karten zählen erst, wenn ihr Rechner im Cluster freigegeben ist.</p>' : "") + "</section>";
-  }
-
-  function seiteCluster() {
-    var s = lage.server || {}, geraete = lage.geraete || [];
-    var aktiv = serverModelle().filter(function (m) { return m.status !== "unloaded"; });
-    var gleich = JSON.stringify(lage.geplant || []) === JSON.stringify(lage.angewendet || []);
-    var ruhe = ruheZeit();
-
-    var h = '<div class="leiste"><h1>Übersicht</h1></div>';
-    if ((lage.anfragen || []).length) h += '<div class="hinweis">' + lage.anfragen.length + ' Rechner möchte' + (lage.anfragen.length > 1 ? "n" : "") + ' sich koppeln. <a href="#rechner">Code prüfen</a></div>';
-    if (!s.erreichbar) h += '<div class="fehler">llama-server antwortet nicht. Auf 10.0.2.16 mit <code>systemctl status llama-server</code> nachsehen.</div>';
-    if (!gleich && !lage.automatisch) h += '<div class="hinweis">Die Rechner im Cluster haben sich geändert. <button class="klein primaer" id="anwenden">Übernehmen</button> <span class="muted klein">llama-server startet dafür kurz neu.</span></div>';
-
-    h += speicherkarte();
-
-    h += '<div class="zweispaltig"><section><div class="abschnitt-kopf"><h2>Im Speicher</h2><a class="klein" href="#modelle">Alle Modelle</a></div>';
-    if (!aktiv.length) {
-      h += '<p class="muted">Gerade keins. Die nächste Anfrage lädt ihr Modell selbst.</p>';
-    } else {
-      h += '<ul class="zeilen">' + aktiv.map(function (m) {
-        return '<li><div class="haupt"><strong>' + esc(m.id) + '</strong><span class="muted klein">' + (m.verbund ? "im Cluster" : "auf dem Server") + "</span></div>" +
-          modellStatus(m.status) + '<span class="knoepfe">' + entladenKnopf(m) + "</span></li>";
-      }).join("") + "</ul>";
-    }
-    if (ruhe) h += '<p class="muted klein">Ohne Anfrage schläft ein Modell nach ' + dauer(ruhe) + " ein und gibt den Speicher frei.</p>";
-    h += "</section>";
-
-    h += '<section><div class="abschnitt-kopf"><h2>Rechner</h2><a class="klein" href="#rechner">Verwalten</a></div>';
-    if (!geraete.length) {
-      h += '<p class="muted">Noch keiner gekoppelt. <a href="#rechner">Spreadr herunterladen</a></p>';
-    } else {
-      h += '<ul class="zeilen">' + geraete.map(function (g) {
-        var z = g.zustand, a = z && z.auslastung, gr = a && a.grafik && a.grafik[0];
-        var unter = gr ? gr.name.replace(/^(NVIDIA )?GeForce /, "") : g.adresse;
-        return '<li><div class="haupt"><strong>' + esc(kurzName(g.name)) + '</strong><span class="muted klein">' + esc(unter) + (g.im_verbund ? ", im Cluster" : "") + "</span></div>" + phase(z, g.fehler) + "</li>";
-      }).join("") + "</ul>";
-    }
-    h += "</section></div>";
-
-    h += '<details class="technik" id="d-technik"' + (offen["d-technik"] ? " open" : "") + '><summary>Technik</summary>' +
-      '<p><label class="schalter"><input type="checkbox" id="automatisch"' + (lage.automatisch ? " checked" : "") + "> Geänderte Rechner selbst übernehmen</label>" +
-      (gleich ? "" : ' <button class="klein primaer" id="anwenden">Übernehmen</button>') + "</p>" +
-      '<label>Cluster-Modelle laufen jetzt mit</label><div class="code-zeile">' + ((lage.angewendet || []).length ? "--rpc " + esc(lage.angewendet.join(",")) : "nur den Grafikkarten des Servers") + "</div>" +
-      (gleich ? "" : '<label>Nach dem Übernehmen</label><div class="code-zeile">' + ((lage.geplant || []).length ? "--rpc " + esc(lage.geplant.join(",")) : "nur den Grafikkarten des Servers") + "</div>" +
-        '<p class="muted klein">' + (lage.automatisch ? "Geht von selbst, wenn es 20 Sekunden so bleibt." : "„Übernehmen“ startet llama-server neu.") + "</p>") +
-      '<p class="muted klein">llama-server ' + esc(s.build || "?") + ", RPC-Protokoll " + esc(s.rpc_protokoll || "?") + ". Modelle außerhalb des Clusters laufen nur auf den Karten des Servers.</p></details>";
-    return h;
-  }
-
-  // Eine Tabelle für alle Modelle: Server und Cluster, mit Status und Aktionen.
-  function modellTabelle() {
-    var verbund = {};
-    (lage.modelle || []).forEach(function (m) { verbund[m.name] = m; });
-    var summe = speicherTeile().reduce(function (a, t) { return a + t.mib; }, 0);
-    var reihen = serverModelle().slice();
-    // Cluster-Modelle, die der Server noch nicht kennt (vor dem Neustart).
-    (lage.modelle || []).forEach(function (m) { if (!reihen.some(function (r) { return r.id === m.name; })) reihen.push({ id: m.name, status: "neu", verbund: true, datei: m.datei, kontext: m.kontext }); });
-    var rang = { loaded: 0, loading: 1, sleeping: 2, neu: 3, unloaded: 4 };
-    reihen.sort(function (a, b) { return (rang[a.status] - rang[b.status]) || a.id.localeCompare(b.id); });
-    var zeilen = reihen.map(function (m) {
-      var v = verbund[m.id], datei = (v && v.datei) || m.datei || "";
-      var bytes = dateiGroesse(datei);
-      var passt = v && bytes && summe ? (bytes / 1048576 * 1.15 < summe ? "" : ' <span class="knapp" title="Braucht fast den ganzen Cluster-Speicher">knapp</span>') : "";
-      var ex = v ? Object.keys(v.extra || {}).map(function (k) { return k + " = " + v.extra[k]; }) : [];
-      var st = m.status === "neu" ? '<span class="zustand warn">nach Neustart</span>' : modellStatus(m.status, m.gescheitert);
-      return "<tr><td><strong>" + esc(m.id) + '</strong><div class="muted klein">' + esc(datei.split("/").pop()) + "</div>" +
-        (ex.length ? '<div class="muted klein"><code>' + ex.map(esc).join("<br>") + "</code></div>" : "") + "</td>" +
-        "<td>" + (v ? "Cluster" : '<span class="muted">Server</span>') + "</td>" +
-        '<td class="zahlspalte">' + (bytes ? gbBytes(bytes) : "") + passt + "</td>" +
-        '<td class="zahlspalte">' + (v ? '<button class="klein leise zahl" data-kontext="' + esc(m.id) + '" data-wert="' + v.kontext + '" title="Kontext ändern">' + v.kontext.toLocaleString("de-DE") + "</button>"
-          : (m.kontext ? m.kontext.toLocaleString("de-DE") : "")) + "</td>" +
-        "<td>" + st + '</td><td class="aktionen">' + entladenKnopf(m) +
-        (v ? '<button class="klein leise" data-modell-weg="' + esc(m.id) + '" title="Aus dem Cluster nehmen, die Datei bleibt">Aus dem Cluster</button>' : "") + "</td></tr>";
-    }).join("");
-    return '<div class="tabellenrahmen"><table class="modelle"><tr><th>Modell</th><th>Läuft auf</th><th class="zahlspalte">Größe</th><th class="zahlspalte">Kontext</th><th>Status</th><th></th></tr>' + zeilen + "</table></div>";
-  }
-
-  function anfragenKarten() {
-    var a = lage.anfragen || [];
-    if (!a.length) return "";
-    return "<h2>Möchten sich koppeln</h2><div class=\"raster\">" + a.map(function (x) {
-      return '<div class="karte rechner"><div class="kopf"><span class="punkt warn"></span><h3>' + esc(x.name) + "</h3></div>" +
-        '<div class="muted klein">' + esc(x.adresse) + ", Spreadr " + esc(x.version || "?") + "</div>" +
-        '<div><span class="muted klein">Code</span><div class="kopplungscode">' + esc(x.code) + "</div></div>" +
-        '<p class="muted klein">Nur bestätigen, wenn Spreadr auf dem Rechner denselben Code zeigt.</p>' +
-        '<div class="knoepfe"><button class="primaer klein" data-anfrage="' + esc(x.id) + '" data-ok="true">Bestätigen</button>' +
-        '<button class="klein gefahr" data-anfrage="' + esc(x.id) + '" data-ok="false">Ablehnen</button></div></div>';
-    }).join("") + "</div>";
-  }
-
-  function datum(t) {
-    if (!t || t.indexOf("0001-") === 0) return "";
-    var d = new Date(t);
-    return d.toLocaleDateString("de-DE") + " " + d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
-  }
-
-  function agentenKarte() {
-    var z = lage.zentrale;
-    if (!z) return "";
-    var knoepfe = (z.dateien || []).map(function (d) {
-      if (d.stand === "bereit") return '<a class="knopf primaer klein" href="/herunterladen/' + esc(d.system) + '">' + esc(d.titel) + "</a>";
-      return '<span class="knopf klein" title="' + esc(d.stand) + '" style="opacity:.55">' + esc(d.titel) + " (" + esc(d.stand) + ")</span>";
-    }).join(" ");
-    var tls = z.tls && z.tls.aktiv
-      ? "HTTPS mit X25519MLKEM768" + (z.tls.nur_pq ? " (nur PQ)" : "") + ", Zertifikat SHA-256 " + esc(z.tls.fingerabdruck.slice(0, 16)) + "…" + (z.tls.eigenes ? "" : " (selbst erzeugt)")
-      : "HTTPS über den Proxy davor";
-    var h = '<details class="aufklapp" id="d-agenten"' + ((offen["d-agenten"] || !(lage.geraete || []).length) ? " open" : "") + "><summary>Spreadr herunterladen <span class='muted'>Windows, macOS, Linux</span></summary>" +
-      '<p class="muted klein">Jeder Download enthält eine eigene Einladung (7 Tage, ein Rechner). Spreadr installieren und starten genügt: es findet diese Zentrale, beide weisen sich gegenseitig nach und der Rechner erscheint unten. Unter macOS die Datei Spreadr-Einladung.spreadr neben Spreadr.app lassen oder ins Spreadr-Fenster ziehen.</p>' +
-      '<div class="knoepfe" style="flex-wrap:wrap">' + knoepfe + "</div>" +
-      '<p class="muted klein">Identität der Zentrale: ML-DSA-65, Fingerabdruck <code>' + esc((z.fingerabdruck || "").slice(0, 16)) + "</code>. Beitritt mit X25519 und ML-KEM-768. " + tls + ".</p>";
-    var e = (z.einladungen || []).slice(0, 8);
-    if (e.length) {
-      h += "<table><tr><th>Einladung</th><th>System</th><th>Erstellt</th><th>Status</th><th></th></tr>" + e.map(function (x) {
-        var st = x.status === "benutzt" ? '<span class="zustand gut">benutzt von ' + esc(x.rechner) + "</span>"
-          : x.status === "offen" ? '<span class="zustand info">offen bis ' + esc(datum(x.bis)) + "</span>"
-          : '<span class="zustand">' + esc(x.status) + "</span>";
-        return "<tr><td><code>" + esc(x.id.slice(0, 8)) + "</code></td><td>" + esc(x.system) + "</td><td>" + esc(datum(x.erstellt)) + (x.von ? ", " + esc(x.von) : "") + "</td><td>" + st + "</td><td>" +
-          (x.status === "offen" ? '<button class="klein gefahr" data-widerrufen="' + esc(x.id) + '">Widerrufen</button>' : "") + "</td></tr>";
-      }).join("") + "</table>";
-    }
-    return h + "</details>";
-  }
-
-  function seiteRechner() {
-    var h = '<div class="leiste"><h1>Rechner</h1></div>' + anfragenKarten();
-    var geraete = lage.geraete || [];
-    if (!geraete.length) {
-      h += '<div class="leer"><strong>Noch kein Rechner gekoppelt</strong>Unten Spreadr herunterladen und auf dem Rechner starten, er meldet sich dann von selbst. Oder in Spreadr unter „Server“ diese Zentrale wählen und hier den Code bestätigen.</div>';
-    } else {
-      h += '<div class="raster breit">' + geraete.map(rechnerKarte).join("") + "</div>";
-    }
-    var gefunden = lage.gefunden || [];
-    if (gefunden.length) {
-      h += "<h2>Im Netz gefunden</h2><div class=\"raster\">" + gefunden.map(function (f, i) {
-        return '<div class="karte rechner"><div class="kopf"><span class="punkt warn"></span><h3>' + esc(kurzName(f.name)) + "</h3></div>" +
-          '<div class="muted klein">' + esc(f.adresse) + ", Spreadr " + esc(f.version || "?") + "</div>" +
-          '<label for="fs' + i + '">Schlüssel aus Spreadr (Einstellungen, Fernverwaltung)</label><input id="fs' + i + '" type="password" autocomplete="off">' +
-          '<div class="knoepfe"><button class="primaer klein" data-koppeln="' + i + '">Koppeln</button></div></div>';
-      }).join("") + "</div>";
-    }
-    h += '<div class="abschnitt-kopf"><h2>Rechner dazunehmen</h2></div>' + agentenKarte();
-    h += '<details class="aufklapp" id="d-hand"' + (offen["d-hand"] ? " open" : "") + '><summary>Von Hand koppeln <span class="muted">mit Adresse und Schlüssel</span></summary>' +
-      '<div class="feld-reihe"><div><label for="h-adresse">Adresse</label><input id="h-adresse" placeholder="10.0.0.7"></div>' +
-      '<div><label for="h-port">Port der Fernverwaltung</label><input id="h-port" type="number" value="50053"></div>' +
-      '<div><label for="h-name">Name (optional)</label><input id="h-name"></div></div>' +
-      '<label for="h-schluessel">Schlüssel</label><input id="h-schluessel" type="password" autocomplete="off">' +
-      '<p><button class="primaer" id="h-koppeln">Koppeln</button></p></details>';
-    return h;
-  }
-
-  function rechnerKarte(g) {
-    var z = g.zustand, s = lage.server || {};
-    var an = z && z.phase === "laeuft";
-    var warn = "";
-    if (z && s.rpc_protokoll && z.rpc_protokoll && z.rpc_protokoll.replace(/^v/, "").split(".")[0] !== s.rpc_protokoll.replace(/^v/, "").split(".")[0]) {
-      warn = '<div class="fehler klein">RPC-Protokoll ' + esc(z.rpc_protokoll) + " passt nicht zum Server (" + esc(s.rpc_protokoll) + "). Build auf " + esc(s.build || "die des Servers") + " stellen.</div>";
-    } else if (z && z.phase === "fehler") {
-      warn = '<div class="fehler klein">' + esc(z.fehler) + "</div>";
-    }
-    var e = (z && z.einstellungen) || {};
-    var varianten = [["Automatisch", "Automatisch"], ["Cuda13", "NVIDIA CUDA 13"], ["Cuda12", "NVIDIA CUDA 12"], ["Vulkan", "Vulkan"], ["Cpu", "Nur Prozessor"], ["Metal", "Apple Metal"]]
-      .filter(function (v) { return !z || (z.system === "macos" ? ["Automatisch", "Metal"] : ["Automatisch", "Cuda13", "Cuda12", "Vulkan", "Cpu"]).indexOf(v[0]) >= 0; });
-    var did = "d-" + g.id;
-    return '<div class="karte rechner"><div class="kopf"><h3 title="' + esc(g.name) + '">' + esc(kurzName(g.name)) + "</h3>" + phase(z, g.fehler) + "</div>" +
-      '<div class="muted klein">' + esc(g.adresse) + (z ? ", " + esc({ windows: "Windows", macos: "macOS", linux: "Linux" }[z.system] || z.system) + ", Spreadr " + esc(z.lendr) : "") + "</div>" +
-      (z ? (z.auslastung ? auslastung(z.auslastung) : gpuListe(z.geraete)) : "") + warn +
-      (z && z.verbunden && z.verbunden.length ? '<div class="klein"><span class="punkt gut"></span>' + z.verbunden.length + " Verbindung" + (z.verbunden.length > 1 ? "en" : "") + " aktiv</div>" : "") +
-      '<label class="schalter"><input type="checkbox" data-verbund="' + g.id + '"' + (g.im_verbund ? " checked" : "") + "> im Cluster, wenn freigegeben</label>" +
-      '<div class="knoepfe">' + (z ? '<button class="klein' + (an ? "" : " primaer") + '" data-freigabe="' + g.id + '" data-an="' + (!an) + '">' + (an ? "Freigabe beenden" : "Freigeben") + "</button>" : "") +
-      '<button class="klein leise" data-entkoppeln="' + g.id + '">Entfernen</button></div>' +
-      (z ? '<details class="einstellen" id="' + did + '"' + (offen[did] ? " open" : "") + "><summary>Einstellungen</summary>" +
-        '<div class="feld-reihe"><div><label>Build</label><input data-feld="build" value="' + esc(e.build) + '" placeholder="neueste"></div>' +
-        '<div><label>Fassung</label><select data-feld="variante">' + varianten.map(function (v) { return '<option value="' + v[0] + '"' + (e.variante === v[0] ? " selected" : "") + ">" + v[1] + "</option>"; }).join("") + "</select></div></div>" +
-        '<label>Nur diese Geräte (leer = alle)</label><input data-feld="geraete" value="' + esc(e.geraete) + '" placeholder="z. B. CUDA0">' +
-        '<label class="schalter" style="margin-top:10px"><input type="checkbox" data-feld="wach_halten"' + (e.wach_halten ? " checked" : "") + "> Rechner wach halten</label>" +
-        '<p class="knoepfe"><button class="klein primaer" data-speichern="' + g.id + '">Speichern</button>' +
-        (s.build && e.build !== s.build ? '<button class="klein" data-build-server="' + g.id + '">Build des Servers (' + esc(s.build) + ")</button>" : "") + "</p></details>" : "") +
-      "</div>";
-  }
-
-  function ladenTeil(l) {
-    var h = "";
-    if (l.laeuft) {
-      var p = l.gesamt ? 100 * l.fertig / l.gesamt : 0;
-      var rest = l.tempo && l.gesamt ? Math.round((l.gesamt - l.fertig) / l.tempo / 60) : null;
-      h += "<div><strong>" + esc(l.datei) + "</strong>" + (l.teile > 1 ? ' <span class="muted klein">Teil ' + (l.teil + " von " + l.teile) + "</span>" : "") + '</div><div class="balken"><span class="s0" style="width:' + p + '%"></span></div>' +
-        '<div class="muted klein">' + gbBytes(l.fertig) + (l.gesamt ? " von " + gbBytes(l.gesamt) : "") + (l.tempo ? ", " + (l.tempo / 1048576).toFixed(0) + " MB/s" : "") + (rest != null ? ", noch etwa " + rest + " min" : "") + "</div>" +
-        '<p><button class="klein gefahr" id="l-abbrechen">Abbrechen</button></p>';
-    } else {
-      if (l.fehler) h += '<div class="fehler">' + esc(l.datei) + ": " + esc(l.fehler) + "</div>";
-      else if (l.datei) h += '<div class="hinweis">' + esc(l.datei) + " ist heruntergeladen und steht oben in der Liste.</div>";
-      h += '<label for="l-adresse">Link zur GGUF-Datei, etwa von Hugging Face. Bei geteilten Modellen die erste Datei, der Rest kommt mit.</label>' +
-        '<input id="l-adresse" type="url" placeholder="https://huggingface.co/…/resolve/main/modell-Q4_K_M.gguf">' +
-        '<p><button class="primaer" id="l-start">Herunterladen</button></p>';
-    }
-    return h;
-  }
-
-  function seiteModelle() {
-    var s = lage.server || {}, l = lage.laden || {};
-    var ruhe = ruheZeit();
-    var h = '<div class="leiste"><h1>Modelle</h1></div>';
-    h += '<p class="einleitung">Programme rufen <code>https://10.0.2.16:11434/v1</code> auf und geben den Namen als <code>model</code> an. ' +
-      "Das Modell lädt bei der ersten Anfrage" + (ruhe ? " und schläft nach " + dauer(ruhe) + " ohne Anfrage wieder ein" : "") + ".</p>";
-    h += modellTabelle();
-
-    var dateien = (s.dateien || []).filter(function (d) { return !(lage.modelle || []).some(function (m) { return m.datei === d.pfad; }); });
-    h += '<details class="aufklapp" id="d-laden"' + (offen["d-laden"] || l.laeuft ? " open" : "") + '><summary>Modell herunterladen <span class="muted">' +
-      (l.laeuft ? "läuft: " + esc(l.datei) : gbBytes(s.frei_platte || 0) + " frei") + "</span></summary>" + ladenTeil(l) + "</details>";
-    h += '<details class="aufklapp" id="d-verbund"' + (offen["d-verbund"] ? " open" : "") + '><summary>Datei in den Cluster nehmen <span class="muted">dann rechnen die Spreadr-Rechner mit</span></summary>';
-    if (!dateien.length) {
-      h += '<p class="muted">Keine weitere GGUF-Datei im Modellordner. Unten eine laden.</p>';
-    } else {
-      h += '<div class="feld-reihe"><div><label for="m-datei">Datei</label><select id="m-datei">' + dateien.map(function (d) {
-        return '<option value="' + esc(d.pfad) + '" data-name="' + esc(d.name.toLowerCase().replace(/[^a-z0-9._-]/g, "-")) + '">' + esc(d.name) + " (" + gbBytes(d.bytes) + ")</option>";
-      }).join("") + "</select></div>" +
-        '<div><label for="m-name">Name</label><input id="m-name" placeholder="aus der Datei"></div>' +
-        '<div><label for="m-kontext">Kontext (Token)</label><input id="m-kontext" type="number" value="32768" step="1024"></div></div>' +
-        '<label for="m-extra">Weitere llama-server-Einstellungen (optional, je Zeile <code>schlüssel = wert</code>)</label><textarea id="m-extra" rows="2" placeholder="temp = 0.7"></textarea>' +
-        '<p><button class="primaer" id="m-dazu">In den Cluster</button> <span class="muted klein">llama-server startet dafür kurz neu.</span></p>';
-    }
-    h += "</details>";
-
-    h += "</details>";
-    return h;
-  }
-
-  function seiteProtokoll() {
-    return '<div class="leiste"><h1>Protokoll</h1></div><div><pre class="protokoll">' +
-      esc((lage.meldungen || []).join("\n") || "Noch nichts passiert.") + "</pre></div>";
-  }
+    },
+    "endpunkt-neu"() {
+      dialog("Endpunkt anlegen", `<label>Name<input name="name" required pattern="[a-z0-9][a-z0-9._\\-]*" placeholder="standard"></label><label>Zeigt auf<select name="modell">${modelle().map((m) => `<option>${esc(m.name)}</option>`).join("")}</select></label><p class="neben">llama-server startet dafür kurz neu.</p>`,
+        "Anlegen", (f) => tun("POST", "/api/endpunkte", f, "Endpunkt angelegt"));
+    },
+    umstellen: (t) => tun("POST", "/api/endpunkte", { name: t.closest("tr").dataset.endpunkt, modell: t.value }, "Umgestellt"),
+    async pruefen(t) {
+      const n = t.closest("tr").dataset.endpunkt;
+      pruefung[n] = true; zeichnen();
+      try { pruefung[n] = await api("POST", `/api/pruefen/${pfad(n)}`); } catch (e) { pruefung[n] = { fehler: e.message }; }
+      zeichnen();
+    },
+    "endpunkt-weg"(t) { const n = t.closest("tr").dataset.endpunkt; fragen("Endpunkt löschen", `Programme, die ${n} verwenden, bekommen dann einen Fehler.`, "Löschen", () => tun("DELETE", `/api/endpunkte/${pfad(n)}`, undefined, "Gelöscht")); },
+    "spreadr-laden"() {
+      const z = lage.zentrale || {}, offen = (z.einladungen || []).filter((x) => x.status === "offen");
+      dialog("Rechner hinzufügen", `<p>Spreadr herunterladen, auf dem Rechner installieren und starten. Er meldet sich dann von selbst hier an. Jeder Download gilt für einen Rechner und 7 Tage.</p><p>` +
+        (z.dateien || []).map((d) => d.stand === "bereit" ? `<a class="knopf" href="/herunterladen/${esc(d.system)}">${esc(d.titel)}</a>` : `<span class="neben">${esc(d.titel)} (${esc(d.stand)})</span>`).join(" ") + `</p>` +
+        (offen.length ? `<table><tr><th>Offene Einladung</th><th>Gültig bis</th><th></th></tr>${offen.map((x) => `<tr><td>${esc(x.system)}, ${esc(x.id.slice(0, 8))}</td><td>${esc(datum(x.bis))}</td><td class="zahl"><button type="button" data-widerruf="${esc(x.id)}">Widerrufen</button></td></tr>`).join("")}</table>` : "") +
+        `<p class="neben">Fingerabdruck dieser Zentrale: <code>${esc((z.fingerabdruck || "").slice(0, 32))}</code></p>`);
+    },
+    koppeln() {
+      dialog("Von Hand koppeln", `<label>Adresse<input name="adresse" required placeholder="10.0.0.7"></label><label>Port der Fernverwaltung<input name="port" type="number" value="50053"></label><label>Name (freiwillig)<input name="name"></label><label>Schlüssel aus Spreadr, Einstellungen, Fernverwaltung<input name="schluessel" type="password" required autocomplete="off"></label>`,
+        "Koppeln", (f) => tun("POST", "/api/geraete", { ...f, port: Number(f.port) }, "Gekoppelt"));
+    },
+    bestaetigen: (t) => tun("POST", `/api/anfragen/${pfad(t.closest("tr").dataset.anfrage)}`, { ok: true }, "Gekoppelt"),
+    ablehnen: (t) => tun("POST", `/api/anfragen/${pfad(t.closest("tr").dataset.anfrage)}`, { ok: false }, "Abgelehnt"),
+    freigabe: (t) => tun("POST", `/api/geraete/${pfad(gewaehlt.rechner)}/freigabe`, { an: t.dataset.an === "true" }).then(() => zeichnen(true)),
+    verbund: (t) => tun("POST", `/api/geraete/${pfad(gewaehlt.rechner)}/verbund`, { an: t.checked }),
+    "r-speichern": () => tun("POST", `/api/geraete/${pfad(gewaehlt.rechner)}/einstellungen`, { build: el("r-build").value, variante: el("r-art").value, geraete: el("r-geraete").value, wach_halten: el("r-wach").checked }, "Gespeichert").then(() => zeichnen(true)),
+    "r-entfernen"() { const id = gewaehlt.rechner; fragen("Rechner entfernen", "Er rechnet dann nicht mehr mit und muss neu gekoppelt werden.", "Entfernen", () => tun("DELETE", `/api/geraete/${pfad(id)}`, undefined, "Entfernt")); },
+    anwenden: () => tun("POST", "/api/verbund/anwenden", undefined, "llama-server startet neu"),
+  };
 
   // ---- Zeichnen ----
-  function zeichnen(erzwingen) {
-    if (!lage) return;
-    var a = document.activeElement;
-    // Nicht mitten ins Tippen hinein neu zeichnen.
-    if (!erzwingen && a && el("seite").contains(a) && /INPUT|SELECT|TEXTAREA/.test(a.tagName)) return;
-    document.querySelectorAll("#seite details[id]").forEach(function (d) { offen[d.id] = d.open; });
-    var f = { verbund: seiteCluster, rechner: seiteRechner, modelle: seiteModelle, protokoll: seiteProtokoll }[seite] || seiteCluster;
-    el("seite").innerHTML = f();
-    document.querySelectorAll(".leistenmenue a[data-seite]").forEach(function (x) { x.classList.toggle("aktiv", x.dataset.seite === seite); });
-    var n = lage.nutzer || {}, wer = n.name || n.nutzer;
-    if (wer) {
-      el("kontoname").textContent = wer;
-      el("kuerzel").textContent = wer.split(/\s+/).map(function (t) { return t[0]; }).join("").slice(0, 2).toUpperCase();
-      el("kuerzel").hidden = false;
-      el("abmelden").hidden = false;
-    }
+  // Ersetzt Inhalt nur bei Änderung und behält dabei Tastaturfokus und Bildlauf.
+  function setzen(ziel, html) {
+    if (ziel.gezeichnet === html) return;
+    const a = document.activeElement, innen = a && a !== ziel && ziel.contains(a);
+    const alle = "button,input,select,a";
+    const nr = innen ? [...ziel.querySelectorAll(alle)].indexOf(a) : -1;
+    ziel.innerHTML = html; ziel.gezeichnet = html;
+    if (nr >= 0) { const n = ziel.querySelectorAll(alle)[nr]; if (n) n.focus({ preventScroll: true }); }
   }
-
-  function holen() {
-    api("GET", "/api/lage").then(function (j) { lage = j; zeichnen(false); }).catch(function () {});
-  }
-
-  function seiteAusAdresse() {
-    var h = location.hash.replace("#", "");
-    seite = ["verbund", "rechner", "modelle", "protokoll"].indexOf(h) >= 0 ? h : "verbund";
+  function waehlen(id) {
+    gewaehlt[bereich] = id;
+    if (bereich === "modelle" && (!entwurf || entwurf.name !== id)) entwurf = null;
     zeichnen(true);
   }
+  let detailFuer = "";
+  function detailZeichnen(neu) {
+    const d = el("detail"), id = gewaehlt[bereich];
+    let html = "", marke = "";
+    if (bereich === "modelle") {
+      const m = id && modelle().find((x) => x.name === id);
+      if (m) {
+        if (!entwurf || (!entwurf.offen && entwurf.name === id)) entwurf = entwerfen(m);
+        html = modellDetail(m); marke = JSON.stringify([id, m.status, m.gescheitert, m.belegung, m.kontext]);
+      }
+    } else if (bereich === "rechner") {
+      const g = (lage.geraete || []).find((x) => x.id === id);
+      if (g) { html = rechnerDetail(g); marke = JSON.stringify([id, g.zustand && [g.zustand.phase, g.zustand.schritt, g.zustand.einstellungen], g.im_verbund]); }
+    }
+    d.hidden = !html;
+    // Beim Ausfüllen nicht dazwischenzeichnen: nur wenn sich am Gegenstand etwas geändert hat.
+    const tippt = d.contains(document.activeElement) && document.activeElement.matches("input:not([type=checkbox]):not([type=radio]), select");
+    if (html && (neu || (marke !== detailFuer && !tippt))) { setzen(d, html); detailFuer = marke; }
+    if (!html) { d.gezeichnet = ""; detailFuer = ""; }
+  }
+  function zeichnen(neu) {
+    if (!lage) return;
+    const s = server();
+    setzen(el("hinweise"), ((lage.anfragen || []).length && bereich !== "rechner" ? `<div>Ein Rechner möchte sich koppeln. <a href="#rechner">Code vergleichen</a></div>` : "") +
+      (s.erreichbar ? "" : `<div class="fehler">llama-server antwortet nicht. Nach einer Änderung dauert der Neustart ein paar Sekunden.</div>`) +
+      (lage.ausstehend && !lage.automatisch ? `<div>Die Rechner haben sich geändert, llama-server weiß davon noch nichts. <button data-tat="anwenden">Jetzt neu starten</button></div>` : ""));
+    const h = el("haupt"), offen = h.querySelector("select:focus");
+    if (!offen || neu) setzen(h, { modelle: modelleZeichnen, endpunkte: endpunkteZeichnen, rechner: rechnerZeichnen, protokoll: () => `<pre>${esc((lage.meldungen || []).join("\n") || "Noch nichts passiert.")}</pre>` }[bereich]());
+    detailZeichnen(neu);
+    const ruhe = Math.max(0, ...(s.modelle || []).map((m) => m.ruhe || 0));
+    setzen(el("fuss"), `<span>llama-server ${esc(s.build || "?")}</span><span>${zahl((s.frei_platte || 0) / MIB / 1024)} GB frei für Modelle</span>` + (ruhe ? `<span>Modelle schlafen nach ${zahl(ruhe / 60)} Minuten ohne Anfrage</span>` : "") + `<span>Spreadr ${esc(lage.version)}</span>`);
+    const n = lage.nutzer || {}, wer = n.name || n.nutzer;
+    if (wer) { el("konto").textContent = wer; el("abmelden").hidden = false; }
+  }
 
-  document.addEventListener("click", function (ev) {
-    var t = ev.target.closest("button");
-    if (!t || !el("seite").contains(t)) return;
-    var d = t.dataset;
-    if (d.anfrage) aktion("POST", "/api/anfragen/" + d.anfrage, { ok: d.ok === "true" }, d.ok === "true" ? "Gekoppelt" : "Abgelehnt", t);
-    else if (d.widerrufen) { if (confirm("Einladung widerrufen? Der Download funktioniert dann nicht mehr.")) aktion("DELETE", "/api/einladungen/" + d.widerrufen, undefined, "Widerrufen", t); }
-    else if (t.id === "anwenden") aktion("POST", "/api/verbund/anwenden", undefined, "Übernommen, llama-server startet neu", t);
-    else if (d.freigabe) aktion("POST", "/api/geraete/" + d.freigabe + "/freigabe", { an: d.an === "true" }, d.an === "true" ? "Freigabe gestartet" : "Freigabe beendet", t);
-    else if (d.entkoppeln) { if (confirm("Rechner aus der Zentrale entfernen?")) aktion("DELETE", "/api/geraete/" + d.entkoppeln, undefined, "Entfernt", t); }
-    else if (d.speichern || d.buildServer) {
-      var karte = t.closest(".einstellen"), e = {};
-      karte.querySelectorAll("[data-feld]").forEach(function (f) { e[f.dataset.feld] = f.type === "checkbox" ? f.checked : f.value; });
-      if (d.buildServer) e.build = lage.server.build;
-      aktion("POST", "/api/geraete/" + (d.speichern || d.buildServer) + "/einstellungen", e, "Gespeichert", t);
+  // ---- Eingaben ----
+  document.addEventListener("click", async (ev) => {
+    const k = ev.target.closest("[data-kopie]");
+    if (k) { await navigator.clipboard.writeText(k.dataset.kopie); return melden("Kopiert"); }
+    const w = ev.target.closest("[data-widerruf]");
+    if (w) { w.disabled = await tun("DELETE", `/api/einladungen/${pfad(w.dataset.widerruf)}`, undefined, "Widerrufen"); return; }
+    const zeile = ev.target.closest("tr[data-wahl]");
+    if (zeile && gewaehlt[bereich] !== zeile.dataset.wahl) {
+      if (bereich === "modelle" && entwurf && entwurf.offen) return melden(`Erst die Änderung an ${entwurf.name} übernehmen oder verwerfen.`, true);
+      waehlen(zeile.dataset.wahl);
     }
-    else if (d.koppeln !== undefined) {
-      var f = lage.gefunden[+d.koppeln];
-      aktion("POST", "/api/geraete", { name: f.name, adresse: f.adresse, port: f.port, schluessel: el("fs" + d.koppeln).value }, "Gekoppelt", t);
-    }
-    else if (t.id === "h-koppeln") aktion("POST", "/api/geraete", { name: el("h-name").value, adresse: el("h-adresse").value, port: +el("h-port").value, schluessel: el("h-schluessel").value }, "Gekoppelt", t);
-    else if (t.id === "m-dazu") {
-      var sel = el("m-datei");
-      var extra = {};
-      el("m-extra").value.split("\n").forEach(function (z) { var i = z.indexOf("="); if (i > 0) extra[z.slice(0, i).trim()] = z.slice(i + 1).trim(); });
-      aktion("POST", "/api/modelle", { datei: sel.value, name: el("m-name").value || sel.selectedOptions[0].dataset.name, kontext: +el("m-kontext").value, extra: extra }, "Im Cluster, llama-server startet neu", t);
-    }
-    else if (d.kontext) {
-      var neu = prompt("Kontext für " + d.kontext + " in Token (llama-server startet dafür neu):", d.wert);
-      if (neu) aktion("POST", "/api/modelle/" + encodeURIComponent(d.kontext) + "/kontext", { kontext: parseInt(neu.replace(/\D/g, ""), 10) }, "Kontext geändert, llama-server startet neu", t);
-    }
-    else if (d.starten) aktion("POST", "/api/server/modelle/" + encodeURIComponent(d.starten) + "/starten", undefined, d.starten + " wird gestartet", t);
-    else if (d.entladen) aktion("POST", "/api/server/modelle/" + encodeURIComponent(d.entladen) + "/entladen", undefined, d.entladen + " entladen", t);
-    else if (d.modellWeg) { if (confirm("Modell " + d.modellWeg + " aus dem Cluster nehmen? Die Datei bleibt.")) aktion("DELETE", "/api/modelle/" + encodeURIComponent(d.modellWeg), undefined, "Entfernt", t); }
-    else if (t.id === "l-start") aktion("POST", "/api/laden", { adresse: el("l-adresse").value }, "Download läuft", t);
-    else if (t.id === "l-abbrechen") aktion("DELETE", "/api/laden", undefined, "Abgebrochen", t);
+    const t = ev.target.closest("button[data-tat]");
+    if (t) TATEN[t.dataset.tat](t);
+  });
+  document.addEventListener("change", (ev) => {
+    const t = ev.target, d = t.dataset;
+    if (d.ort) { karteUmschalten(d.ort); zeichnen(true); }
+    else if (d.art) { Object.assign(entwurf, { fest: d.art === "fest", offen: true }); zeichnen(true); }
+    else if (d.anteil) { const o = entwurf.orte.find((x) => schluessel(x) === d.anteil); o.anteil = Math.min(100, Math.max(1, Number(t.value) || 1)); entwurf.offen = true; zeichnen(true); }
+    else if (d.feld) { entwurf[d.feld] = Math.max(0, Math.round(Number(t.value) || 0)); entwurf.offen = true; zeichnen(true); }
+    else if (d.tat && !t.matches("button")) TATEN[d.tat](t);
   });
 
-  document.addEventListener("change", function (ev) {
-    var t = ev.target;
-    if (t.id === "automatisch") aktion("POST", "/api/verbund/automatisch", { an: t.checked }, t.checked ? "Passt sich jetzt selbst an" : "Nur noch von Hand");
-    else if (t.dataset && t.dataset.verbund) aktion("POST", "/api/geraete/" + t.dataset.verbund + "/verbund", { an: t.checked });
-  });
-
-  window.addEventListener("hashchange", seiteAusAdresse);
-  seiteAusAdresse();
+  function bereichWechseln() {
+    const h = location.hash.slice(1);
+    bereich = BEREICHE.includes(h) ? h : "modelle";
+    document.querySelectorAll("header nav a").forEach((a) => a.hash === "#" + bereich ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
+    zeichnen(true);
+  }
+  const holen = () => api("GET", "/api/lage").then((j) => { lage = j; zeichnen(); }).catch(() => {});
+  window.addEventListener("hashchange", bereichWechseln);
+  bereichWechseln();
   holen();
   setInterval(holen, 3000);
 })();
