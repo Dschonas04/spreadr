@@ -1,18 +1,19 @@
 /* Spreadr: Verwaltungsprogramm, kein Schaufenster. Dichte Tabellen, gerade Kanten, Systemschrift.
-   Kräftige Farbe steht nur für eine Sache: welcher Rechner rechnet (--r0 bis --r4). */
+   Schwarz, Weiß und abgestuftes Grau, auch für die Rechner (--r0 bis --r4). Farbe tragen nur
+   Zustände: gut, Warnung, Fehler. */
 :root {
-  --kopf: #1d4f7c; --leiste: #e9eef4; --flaeche: #fff; --text: #17222e; --neben: #566574;
-  --linie: #c3ced9; --linie2: #dfe6ed; --wahl: #d3e6f8; --zeile: #f3f7fb; --akzent: #1767b0;
-  --gut: #26743a; --warn: #9a5200; --fehler: #b3261e; --fehlerfl: #fdeceb; --warnfl: #fff4dc;
-  --r0: #2a78c2; --r1: #d9822b; --r2: #3c9a5f; --r3: #8a5cc0; --r4: #b8456b;
+  --kopf: #000; --leiste: #f0f0f0; --flaeche: #fff; --text: #111; --neben: #5e5e5e;
+  --linie: #cfcfcf; --linie2: #e4e4e4; --wahl: #e2e2e2; --zeile: #f7f7f7; --akzent: #111;
+  --gut: #26743a; --warn: #9a5200; --fehler: #b3261e; --fehlerfl: #fdeceb; --warnfl: #f7f1e4;
+  --r0: #1f1f1f; --r1: #8c8c8c; --r2: #555; --r3: #adadad; --r4: #707070;
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --kopf: #163a5a; --leiste: #243140; --flaeche: #1b2632; --text: #e2e9f0; --neben: #9dacbb;
-    --linie: #3d4e60; --linie2: #2d3b4a; --wahl: #274766; --zeile: #202c39; --akzent: #6db1ee;
-    --gut: #7cc98f; --warn: #eeb25c; --fehler: #ff9d95; --fehlerfl: #46262a; --warnfl: #423520;
-    --r0: #3f8fdb; --r1: #d6873a; --r2: #48a86c; --r3: #9b72cf; --r4: #cc5f83;
+    --kopf: #000; --leiste: #242424; --flaeche: #181818; --text: #ececec; --neben: #a6a6a6;
+    --linie: #434343; --linie2: #303030; --wahl: #383838; --zeile: #202020; --akzent: #ececec;
+    --gut: #7cc98f; --warn: #eeb25c; --fehler: #ff9d95; --fehlerfl: #46262a; --warnfl: #38301f;
+    --r0: #e6e6e6; --r1: #858585; --r2: #b8b8b8; --r3: #646464; --r4: #9e9e9e;
     color-scheme: dark;
   }
 }
@@ -31,10 +32,13 @@ code { font: 12px Consolas, Menlo, monospace; }
 
 header { display: flex; align-items: center; gap: 8px; padding: 0 12px; height: 38px; flex: none; background: var(--kopf); color: #fff; }
 header nav { display: flex; align-self: stretch; margin-left: 16px; }
-header a { color: #dbe8f4; text-decoration: none; }
-header nav a { display: flex; align-items: center; padding: 0 14px; }
-header nav a:hover { background: rgb(255 255 255 / .1); }
+header a { color: #c8c8c8; text-decoration: none; display: inline-flex; align-items: center; gap: 7px; }
+.symbol { width: 15px; height: 15px; flex: none; vertical-align: -3px; }
+button .symbol { margin-right: 6px; }
+header nav a { padding: 0 14px; }
+header nav a:hover { background: rgb(255 255 255 / .14); color: #fff; }
 header nav a[aria-current] { background: var(--flaeche); color: var(--text); font-weight: 600; }
+header nav a[aria-current]:hover { color: var(--text); }
 header a:focus-visible { outline-color: #fff; outline-offset: -3px; }
 .konto { margin-left: auto; display: flex; gap: 14px; }
 .konto a:hover { text-decoration: underline; }
@@ -54,12 +58,11 @@ footer { flex: none; display: flex; flex-wrap: wrap; gap: 2px 20px; padding: 4px
 button, .knopf { font: inherit; color: var(--text); background: var(--flaeche); border: 1px solid var(--linie); border-radius: 2px; padding: 3px 10px; min-height: 26px; cursor: pointer; text-decoration: none; display: inline-block; }
 button:hover, .knopf:hover { border-color: var(--akzent); }
 button:active { background: var(--wahl); }
-button.haupt { background: var(--kopf); border-color: var(--kopf); color: #fff; }
-button.haupt:hover { background: var(--akzent); }
-@media (prefers-color-scheme: dark) { button.haupt { background: #2a6ca8; border-color: #2a6ca8; } button.haupt:hover { background: #3a80c0; } }
+button.haupt { background: var(--akzent); border-color: var(--akzent); color: var(--flaeche); }
+button.haupt:hover { background: color-mix(in srgb, var(--akzent) 80%, var(--flaeche)); }
 button:disabled { opacity: .5; cursor: default; }
-button.text { background: none; border-color: transparent; color: var(--akzent); padding: 3px 4px; }
-button.text:hover { text-decoration: underline; }
+button.text { background: none; border-color: transparent; color: var(--akzent); padding: 3px 4px; text-decoration: underline; text-decoration-color: var(--linie); text-underline-offset: 3px; }
+button.text:hover { text-decoration-color: currentColor; }
 input, select, textarea { font: inherit; color: var(--text); background: var(--flaeche); border: 1px solid var(--linie); border-radius: 2px; padding: 3px 6px; min-height: 26px; }
 input[type=checkbox], input[type=radio] { min-height: 0; margin: 0; accent-color: var(--akzent); width: 14px; height: 14px; }
 input[type=number] { width: 9em; text-align: right; }
@@ -94,7 +97,7 @@ td > .stand { display: inline-block; max-width: 190px; overflow: hidden; text-ov
 .plan td.feld span { position: relative; color: var(--text); }
 .plan .weg { opacity: .55; }
 
-#detail { flex: none; max-height: 52vh; overflow: auto; border-top: 2px solid var(--kopf); background: var(--flaeche); }
+#detail { flex: none; max-height: 52vh; overflow: auto; border-top: 2px solid var(--akzent); background: var(--flaeche); }
 #detail > .titel { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 6px 12px; background: var(--leiste); border-bottom: 1px solid var(--linie); position: sticky; top: 0; z-index: 2; }
 #detail > .titel .rechts { margin-left: auto; display: flex; gap: 6px; }
 .spalten { display: grid; grid-template-columns: minmax(0, 3fr) minmax(260px, 2fr); gap: 12px 32px; padding: 10px 12px; }
@@ -113,8 +116,8 @@ td > .stand { display: inline-block; max-width: 190px; overflow: hidden; text-ov
 .wahl label { display: inline-flex; align-items: center; gap: 6px; margin-right: 18px; }
 .haken { display: inline-flex; align-items: center; gap: 6px; }
 
-dialog { border: 1px solid var(--linie); border-top: 4px solid var(--kopf); border-radius: 0; padding: 0; background: var(--flaeche); color: var(--text); width: min(640px, 94vw); box-shadow: 0 10px 40px rgb(10 30 50 / .35); }
-dialog::backdrop { background: rgb(20 40 60 / .35); }
+dialog { border: 1px solid var(--linie); border-top: 4px solid var(--akzent); border-radius: 0; padding: 0; background: var(--flaeche); color: var(--text); width: min(640px, 94vw); box-shadow: 0 10px 40px rgb(0 0 0 / .35); }
+dialog::backdrop { background: rgb(0 0 0 / .35); }
 dialog h2 { padding: 10px 14px; background: var(--leiste); border-bottom: 1px solid var(--linie); }
 dialog .rumpf { padding: 14px; display: grid; gap: 10px; }
 dialog .rumpf > label { display: block; }
@@ -122,7 +125,7 @@ dialog .rumpf > label > :is(input, select, textarea) { margin-top: 3px; }
 dialog .rumpf input:not([type=checkbox]), dialog .rumpf select, dialog .rumpf textarea { width: 100%; text-align: left; }
 dialog .unten { display: flex; justify-content: flex-end; gap: 6px; padding: 10px 14px; border-top: 1px solid var(--linie); background: var(--leiste); }
 progress { width: 100%; height: 14px; accent-color: var(--akzent); }
-#meldung { position: fixed; right: 12px; bottom: 36px; z-index: 20; max-width: min(520px, 90vw); padding: 8px 12px; background: var(--flaeche); border: 1px solid var(--linie); border-left: 5px solid var(--gut); box-shadow: 0 3px 14px rgb(10 30 50 / .25); }
+#meldung { position: fixed; right: 12px; bottom: 36px; z-index: 20; max-width: min(520px, 90vw); padding: 8px 12px; background: var(--flaeche); border: 1px solid var(--linie); border-left: 5px solid var(--gut); box-shadow: 0 3px 14px rgb(0 0 0 / .25); }
 #meldung.fehler { border-left-color: var(--fehler); }
 pre { margin: 0; padding: 10px 12px; font: 12px/1.6 Consolas, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
 .code { grid-column: 2 / -1; }

@@ -1,5 +1,11 @@
 # Änderungen
 
+## 2.4.1
+
+- Zentrale und App wieder in Schwarz, Weiß und Grau statt Blau. Die Rechner im Belegungsplan unterscheiden sich durch Graustufen, Farbe zeigt nur noch Zustände. Das Programmsymbol ist wieder schwarz.
+- Linien-Symbole (Lucide) in den Menüs.
+- Anmeldeseite der Zentrale im selben Stil (Baukasten 0.7.0).
+
 ## 2.4.0
 
 - Zentrale: Belegungsplan. Modelle stehen in Zeilen, alle Grafikkarten in Spalten. Ein Klick legt fest, auf welchen Karten ein Modell liegt, der Anteil je Karte ist einstellbar, auch „nur Prozessor“ geht. Vorher gab es nur alle Rechner oder keinen.

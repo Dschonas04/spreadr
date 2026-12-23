@@ -80,7 +80,7 @@
       if (g) g.n++; else gruppen.push({ geraet: x.geraet, wo: x.wo, n: 1, bereit: x.bereit });
     }
     const l = lage.laden || {};
-    const werkzeug = `<div class="werkzeug"><button data-tat="einrichten">Modell einrichten</button><button data-tat="laden">Modell herunterladen</button>` +
+    const werkzeug = `<div class="werkzeug"><button data-tat="einrichten"><svg class="symbol" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 5H3"/><path d="M12 19H3"/><path d="M14 3v4"/><path d="M16 17v4"/><path d="M21 12h-9"/><path d="M21 19h-5"/><path d="M21 5h-7"/><path d="M8 10v4"/><path d="M8 12H3"/></svg>Modell einrichten</button><button data-tat="laden"><svg class="symbol" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/></svg>Modell herunterladen</button>` +
       (l.laeuft ? `<span>${esc(l.datei)}: ${zahl(l.gesamt ? 100 * l.fertig / l.gesamt : 0)} %</span>` : "") +
       `<label class="haken rechts"><input type="checkbox" data-tat="automatik"${lage.automatisch ? " checked" : ""}> Neu verteilen, wenn Rechner kommen oder gehen</label></div>`;
     const kopf = `<thead><tr><th rowspan="2">Modell</th><th rowspan="2">Zustand</th><th rowspan="2" class="zahl">Größe</th><th rowspan="2" class="zahl">Kontext</th>` +
@@ -157,7 +157,7 @@
     const m = modelle(), l = lage.endpunkte || [], a = lage.adresse;
     const wahl = (w) => m.map((x) => `<option${x.name === w ? " selected" : ""}>${esc(x.name)}</option>`).join("");
     const erg = (n) => { const p = pruefung[n]; return !p ? "" : p === true ? "prüft …" : p.fehler ? `<span class="schlecht">${esc(p.fehler)}</span>` : `<span class="gut">antwortet</span> nach ${zahl(p.sekunden, 1)} s, ${zahl(p.tempo)} Token/s`; };
-    return `<div class="werkzeug"><button data-tat="endpunkt-neu">Endpunkt anlegen</button></div>` +
+    return `<div class="werkzeug"><button data-tat="endpunkt-neu"><svg class="symbol" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg>Endpunkt anlegen</button></div>` +
       `<table><thead><tr><th>Name</th><th>Zeigt auf</th><th>Zustand</th><th>Prüfung</th><th></th></tr></thead><tbody>` +
       (l.map((e) => { const x = m.find((y) => y.name === e.modell); return `<tr data-endpunkt="${esc(e.name)}"><td><strong>${esc(e.name)}</strong></td><td><select data-tat="umstellen" aria-label="Modell für ${esc(e.name)}">${wahl(e.modell)}</select></td>` +
         `<td>${x ? standText(stand(x)) : `<span class="schlecht">Modell fehlt</span>`}</td><td>${erg(e.name)}</td><td class="zahl"><button data-tat="pruefen">Prüfen</button> <button data-tat="endpunkt-weg">Löschen</button></td></tr>`; }).join("") ||
@@ -176,7 +176,7 @@
     const zeile = (id, name, st, k, cpu, ram) => `<tr${id ? ` data-wahl="${esc(id)}" aria-selected="${gewaehlt.rechner === id}"` : ""}><td>${id ? `<button class="name" data-tat="waehlen">${esc(name)}</button>` : `<strong>${esc(name)}</strong>`}</td>` +
       `<td>${standText(st)}</td><td>${k.map((x) => esc(x.name)).join("<br>")}</td><td class="zahl">${k.map((x) => x.bereit ? `${gb(x.belegt_mib)} von ${gb(x.gesamt_mib)}` : gb(x.gesamt_mib)).join("<br>")}</td><td class="zahl">${cpu}</td><td class="zahl">${ram}</td></tr>`;
     const s = server(), anfragen = lage.anfragen || [], neu = lage.gefunden || [];
-    return `<div class="werkzeug"><button data-tat="spreadr-laden">Rechner hinzufügen</button><button data-tat="koppeln">Von Hand koppeln</button></div>` +
+    return `<div class="werkzeug"><button data-tat="spreadr-laden"><svg class="symbol" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg>Rechner hinzufügen</button><button data-tat="koppeln">Von Hand koppeln</button></div>` +
       (anfragen.length ? `<div class="inhalt"><h2>Möchten sich koppeln</h2><p class="neben">Nur bestätigen, wenn Spreadr auf dem Rechner denselben Code zeigt.</p><table>${anfragen.map((x) =>
         `<tr data-anfrage="${esc(x.id)}"><td><strong>${esc(x.name)}</strong></td><td>${esc(x.adresse)}</td><td>Code <strong>${esc(x.code)}</strong></td><td class="zahl"><button class="haupt" data-tat="bestaetigen">Bestätigen</button> <button data-tat="ablehnen">Ablehnen</button></td></tr>`).join("")}</table></div>` : "") +
       `<table><thead><tr><th>Rechner</th><th>Zustand</th><th>Grafikkarte</th><th class="zahl">Grafikspeicher belegt</th><th class="zahl">Prozessor</th><th class="zahl">Arbeitsspeicher</th></tr></thead><tbody>` +

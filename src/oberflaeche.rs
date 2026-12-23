@@ -1,4 +1,4 @@
-//! Fenster im Nexora-Stil: Seitenleiste links, Inhalt rechts, hell oder dunkel nach System.
+//! Fenster in Schwarz, Weiß und Grau: Reiter oben, Inhalt darunter, hell oder dunkel nach System.
 
 use crate::aktualisierung::{self, Neuer};
 use crate::autostart;
@@ -11,6 +11,17 @@ use crate::zugang::Zugang;
 use eframe::egui::{self, Color32, CornerRadius, RichText, Stroke, Vec2};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
+
+/// Nicht gewählte Reiter in der schwarzen Kopfzeile.
+const KOPF_TEXT: Color32 = Color32::from_rgb(0xc8, 0xc8, 0xc8);
+
+/// Symbole der Reiter in der Reihenfolge von `Seite`, weiß auf durchsichtig (Lucide, ISC-Lizenz).
+const SYMBOLE: [&[u8]; 4] = [
+    include_bytes!("../assets/reiter/freigabe.png"),
+    include_bytes!("../assets/reiter/server.png"),
+    include_bytes!("../assets/reiter/einstellungen.png"),
+    include_bytes!("../assets/reiter/protokoll.png"),
+];
 
 #[derive(PartialEq, Clone, Copy)]
 enum Seite {
@@ -40,13 +51,13 @@ struct Farben {
 const HELL: Farben = Farben {
     bg: Color32::WHITE,
     flaeche: Color32::WHITE,
-    kopf: Color32::from_rgb(0x1d, 0x4f, 0x7c),
-    leiste: Color32::from_rgb(0xe9, 0xee, 0xf4),
-    text: Color32::from_rgb(0x17, 0x22, 0x2e),
-    muted: Color32::from_rgb(0x56, 0x65, 0x74),
-    rand: Color32::from_rgb(0xc3, 0xce, 0xd9),
-    hover: Color32::from_rgb(0xe9, 0xee, 0xf4),
-    akzent: Color32::from_rgb(0x17, 0x67, 0xb0),
+    kopf: Color32::BLACK,
+    leiste: Color32::from_rgb(0xf0, 0xf0, 0xf0),
+    text: Color32::from_rgb(0x11, 0x11, 0x11),
+    muted: Color32::from_rgb(0x5e, 0x5e, 0x5e),
+    rand: Color32::from_rgb(0xcf, 0xcf, 0xcf),
+    hover: Color32::from_rgb(0xea, 0xea, 0xea),
+    akzent: Color32::from_rgb(0x11, 0x11, 0x11),
     gut: Color32::from_rgb(0x26, 0x74, 0x3a),
     warn: Color32::from_rgb(0x9a, 0x52, 0x00),
     schlecht: Color32::from_rgb(0xb3, 0x26, 0x1e),
@@ -54,22 +65,23 @@ const HELL: Farben = Farben {
 };
 
 const DUNKEL: Farben = Farben {
-    bg: Color32::from_rgb(0x1b, 0x26, 0x32),
-    flaeche: Color32::from_rgb(0x1b, 0x26, 0x32),
-    kopf: Color32::from_rgb(0x16, 0x3a, 0x5a),
-    leiste: Color32::from_rgb(0x24, 0x31, 0x40),
-    text: Color32::from_rgb(0xe2, 0xe9, 0xf0),
-    muted: Color32::from_rgb(0x9d, 0xac, 0xbb),
-    rand: Color32::from_rgb(0x3d, 0x4e, 0x60),
-    hover: Color32::from_rgb(0x2d, 0x3b, 0x4a),
-    akzent: Color32::from_rgb(0x3a, 0x80, 0xc0),
+    bg: Color32::from_rgb(0x18, 0x18, 0x18),
+    flaeche: Color32::from_rgb(0x18, 0x18, 0x18),
+    kopf: Color32::BLACK,
+    leiste: Color32::from_rgb(0x24, 0x24, 0x24),
+    text: Color32::from_rgb(0xec, 0xec, 0xec),
+    muted: Color32::from_rgb(0xa6, 0xa6, 0xa6),
+    rand: Color32::from_rgb(0x43, 0x43, 0x43),
+    hover: Color32::from_rgb(0x30, 0x30, 0x30),
+    akzent: Color32::from_rgb(0xec, 0xec, 0xec),
     gut: Color32::from_rgb(0x7c, 0xc9, 0x8f),
     warn: Color32::from_rgb(0xee, 0xb2, 0x5c),
     schlecht: Color32::from_rgb(0xff, 0x9d, 0x95),
-    auf_akzent: Color32::WHITE,
+    auf_akzent: Color32::from_rgb(0x18, 0x18, 0x18),
 };
 
 pub struct App {
+    symbole: [egui::TextureHandle; 4],
     dienst: Arc<Mutex<Dienst>>,
     zustand: Geteilt,
     symbol: Option<Symbol>,
@@ -119,7 +131,16 @@ impl App {
         if bild.is_none() {
             aktualisierung::pruefen(neuer.clone());
         }
+        let symbole = SYMBOLE.map(|png| {
+            let (b, h, px) = crate::bild_rgba(png, 60).expect("eingebautes Symbol");
+            cc.egui_ctx.load_texture(
+                "reiter",
+                egui::ColorImage::from_rgba_unmultiplied([b as usize, h as usize], &px),
+                egui::TextureOptions::LINEAR.with_mipmap_mode(Some(egui::TextureFilter::Linear)),
+            )
+        });
         let mut app = Self {
+            symbole,
             dienst,
             zustand,
             symbol,
@@ -201,7 +222,9 @@ impl App {
         v.extreme_bg_color = f.flaeche;
         v.faint_bg_color = f.bg;
         v.override_text_color = Some(f.text);
-        v.selection.bg_fill = f.akzent;
+        // Markierter Text behält die Textfarbe, darum eine Graustufe statt des Akzents.
+        v.selection.bg_fill = f.rand;
+        v.selection.stroke = Stroke::new(1.0_f32, f.text);
         v.hyperlink_color = f.akzent;
         for w in [&mut v.widgets.inactive, &mut v.widgets.noninteractive] {
             w.bg_stroke = Stroke::new(1.0_f32, f.rand);
@@ -264,16 +287,19 @@ impl App {
                         (Seite::Protokoll, "Protokoll"),
                     ] {
                         let aktiv = self.seite == s;
-                        let text = RichText::new(name).size(13.0).color(if aktiv {
-                            f.text
-                        } else {
-                            Color32::from_rgb(0xdb, 0xe8, 0xf4)
-                        });
-                        let knopf = egui::Button::new(if aktiv { text.strong() } else { text })
-                            .fill(if aktiv { f.bg } else { f.kopf })
-                            .stroke(Stroke::NONE)
-                            .corner_radius(CornerRadius::ZERO)
-                            .min_size(Vec2::new(0.0, 38.0));
+                        let farbe = if aktiv { f.text } else { KOPF_TEXT };
+                        let text = RichText::new(name).size(13.0).color(farbe);
+                        let bild =
+                            egui::Image::new((self.symbole[s as usize].id(), Vec2::splat(15.0)))
+                                .tint(farbe);
+                        let knopf = egui::Button::image_and_text(
+                            bild,
+                            if aktiv { text.strong() } else { text },
+                        )
+                        .fill(if aktiv { f.bg } else { f.kopf })
+                        .stroke(Stroke::NONE)
+                        .corner_radius(CornerRadius::ZERO)
+                        .min_size(Vec2::new(0.0, 38.0));
                         if ui.add(knopf).clicked() {
                             self.seite = s;
                         }
