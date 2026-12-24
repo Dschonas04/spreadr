@@ -154,8 +154,9 @@ func main() {
 	go z.automatisch()
 	if cfg.Agenten != "" {
 		_, p, _ := net.SplitHostPort(cfg.Agenten)
-		port, _ := strconv.Atoi(p)
-		go z.mdnsAntworten(port)
+		if port, err := strconv.ParseUint(p, 10, 16); err == nil {
+			go z.mdnsAntworten(uint16(port))
+		}
 		go func() {
 			a := &http.Server{Addr: cfg.Agenten, Handler: z.agentenWege(), ReadHeaderTimeout: 5 * time.Second,
 				ReadTimeout: 10 * time.Second, WriteTimeout: 10 * time.Second}

@@ -342,7 +342,7 @@ func eigeneIPv4() net.IP {
 }
 
 // melden beantwortet mDNS-Fragen nach _lendr-zentrale._tcp mit PTR, SRV, TXT und A.
-func (z *Zentrale) mdnsAntworten(port int) {
+func (z *Zentrale) mdnsAntworten(port uint16) {
 	gruppe := &net.UDPAddr{IP: net.IPv4(224, 0, 0, 251), Port: 5353}
 	for {
 		c, err := net.ListenMulticastUDP("udp4", nil, gruppe)
@@ -374,7 +374,7 @@ func (z *Zentrale) mdnsAntworten(port int) {
 	}
 }
 
-func mdnsAntwort(port int, fp string) ([]byte, error) {
+func mdnsAntwort(port uint16, fp string) ([]byte, error) {
 	ip := eigeneIPv4()
 	if ip == nil {
 		return nil, errors.New("keine Adresse")
@@ -399,7 +399,7 @@ func mdnsAntwort(port int, fp string) ([]byte, error) {
 	if err := b.StartAdditionals(); err != nil {
 		return nil, err
 	}
-	if err := b.SRVResource(kopf(instanz, dnsmessage.TypeSRV), dnsmessage.SRVResource{Target: ziel, Port: uint16(port)}); err != nil {
+	if err := b.SRVResource(kopf(instanz, dnsmessage.TypeSRV), dnsmessage.SRVResource{Target: ziel, Port: port}); err != nil {
 		return nil, err
 	}
 	if err := b.TXTResource(kopf(instanz, dnsmessage.TypeTXT), dnsmessage.TXTResource{TXT: []string{"version=" + version, "name=" + kopfName(), "fp=" + fp}}); err != nil {
