@@ -1,5 +1,9 @@
 # Änderungen
 
+## 2.4.2
+
+- Anmeldung: Verwalter aus der SSO-Einstellung (`verwalter` in sso.json) dürfen auch über SSO Konten und Anmeldung ändern (Baukasten 0.9.1)
+
 ## 2.4.1
 
 - Zentrale und App wieder in Schwarz, Weiß und Grau statt Blau. Die Rechner im Belegungsplan unterscheiden sich durch Graustufen, Farbe zeigt nur noch Zustände. Das Programmsymbol ist wieder schwarz.

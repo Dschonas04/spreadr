@@ -1,4 +1,6 @@
 github.com/Dschonas04/baukasten v0.7.0 h1:PKMxQSNn6YiCHvCN9qC+srWarUfA5FHqtj0nlv7iRj4=
 github.com/Dschonas04/baukasten v0.7.0/go.mod h1:pjVLdjtyrjZSLmiDqUsH4Iu6ObwIw7sMh4LXGUVW2Tg=
+github.com/Dschonas04/baukasten v0.9.1 h1:M9njwLdjvqmlEGih/b3vmHamG+z4/nMikqD7ecQqjeY=
+github.com/Dschonas04/baukasten v0.9.1/go.mod h1:pjVLdjtyrjZSLmiDqUsH4Iu6ObwIw7sMh4LXGUVW2Tg=
 golang.org/x/net v0.65.0 h1:NiZK95UyWpPSIeZVsl5H2z+a8qIkbdgqW0FklA2Bpmw=
 golang.org/x/net v0.65.0/go.mod h1:ZX1VKpGHFtZWlJzoohc4zR6CQMLvEsAdDFWxAOLWRwQ=
