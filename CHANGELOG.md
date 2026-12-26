@@ -1,5 +1,10 @@
 # Änderungen
 
+## 2.4.3
+
+- Zentrale nach dem Designsystem im Baukasten (0.14.1): helle Leiste, jede Seite mit Titel und Aktionen rechts, Tabellen und Einzelheiten geordnet. Zustände sind normaler Text mit einem kleinen Quadrat davor, Meldungen haben einen Strich links.
+- Zentrale auf dem Telefon: Rechner und Endpunkte stehen untereinander statt in einer breiten Tabelle.
+
 ## 2.4.2
 
 - Anmeldung: Verwalter aus der SSO-Einstellung (`verwalter` in sso.json) dürfen auch über SSO Konten und Anmeldung ändern (Baukasten 0.9.1)

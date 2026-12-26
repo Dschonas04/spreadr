@@ -80,9 +80,9 @@
       if (g) g.n++; else gruppen.push({ geraet: x.geraet, wo: x.wo, n: 1, bereit: x.bereit });
     }
     const l = lage.laden || {};
-    const werkzeug = `<div class="werkzeug"><button data-tat="einrichten"><svg class="symbol" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 5H3"/><path d="M12 19H3"/><path d="M14 3v4"/><path d="M16 17v4"/><path d="M21 12h-9"/><path d="M21 19h-5"/><path d="M21 5h-7"/><path d="M8 10v4"/><path d="M8 12H3"/></svg>Modell einrichten</button><button data-tat="laden"><svg class="symbol" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/></svg>Modell herunterladen</button>` +
+    const werkzeug = `<div class="werkzeug"><h1>Modelle</h1><span class="rechts"><button data-tat="einrichten"><svg class="symbol" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 5H3"/><path d="M12 19H3"/><path d="M14 3v4"/><path d="M16 17v4"/><path d="M21 12h-9"/><path d="M21 19h-5"/><path d="M21 5h-7"/><path d="M8 10v4"/><path d="M8 12H3"/></svg>Modell einrichten</button><button data-tat="laden"><svg class="symbol" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/></svg>Modell herunterladen</button></span></div><div class="unterzeile">` +
       (l.laeuft ? `<span>${esc(l.datei)}: ${zahl(l.gesamt ? 100 * l.fertig / l.gesamt : 0)} %</span>` : "") +
-      `<label class="haken rechts"><input type="checkbox" data-tat="automatik"${lage.automatisch ? " checked" : ""}> Neu verteilen, wenn Rechner kommen oder gehen</label></div>`;
+      `<label class="haken"><input type="checkbox" data-tat="automatik"${lage.automatisch ? " checked" : ""}> Neu verteilen, wenn Rechner kommen oder gehen</label></div>`;
     const kopf = `<thead><tr><th rowspan="2">Modell</th><th rowspan="2">Zustand</th><th rowspan="2" class="zahl">Größe</th><th rowspan="2" class="zahl">Kontext</th>` +
       gruppen.map((g) => `<th class="wo" colspan="${g.n + (g.geraet === "server" ? 1 : 0)}" style="${farbe(g.geraet)}"><span title="${esc(g.wo)}">${esc(g.wo)}</span></th>`).join("") + "</tr><tr>" +
       gruppen.map((g) => k.filter((x) => x.geraet === g.geraet).map((x) =>
@@ -133,7 +133,7 @@
       return `<tr style="${farbe(k.geraet)}"><td><label class="haken"><input type="checkbox" data-ort="${esc(s)}"${an ? " checked" : ""}${e.fest ? "" : " disabled"}> ${esc(k.wo)}, ${esc(k.name)}</label></td>` +
         `<td><input type="number" min="1" max="100" data-anteil="${esc(s)}" value="${an ? dabei.get(s) : ""}"${an && e.fest ? "" : " disabled"} aria-label="Anteil in Prozent"> %</td>` +
         `<td><span class="balken${voll ? " voll" : ""}"><i style="width:${Math.min(100, 100 * mib / Math.max(1, k.gesamt_mib))}%"></i></span></td>` +
-        `<td class="zahl${voll ? " schlecht" : ""}">${an ? `${gb(mib)} von ${gb(k.gesamt_mib)}` : gb(k.gesamt_mib)}</td></tr>`;
+        `<td class="zahl${voll ? " stand schlecht" : ""}">${an ? `${gb(mib)} von ${gb(k.gesamt_mib)}` : gb(k.gesamt_mib)}</td></tr>`;
     }).join("") + `<tr><td colspan="4"><label class="haken"><input type="checkbox" data-ort="${CPU}"${cpu ? " checked" : ""}${e.fest ? "" : " disabled"}> Server, nur Prozessor und Arbeitsspeicher (langsam)</label></td></tr>`;
     const laeuft = m.status === "loaded" || m.status === "loading" || m.status === "sleeping";
     const knoepfe = (e.offen ? `<button class="haupt" data-tat="uebernehmen">Übernehmen</button><button data-tat="verwerfen">Verwerfen</button>` : "") +
@@ -144,7 +144,7 @@
     return `<div class="titel"><h2>${esc(m.name)}</h2>${standText(stand(m))}<span class="rechts">${knoepfe}</span></div>` +
       `<div class="spalten"><div><h2>Verteilung</h2><p class="wahl"><label><input type="radio" name="art" data-art="frei"${e.fest ? "" : " checked"}> ${m.belegung.grundlage ? "Vorgabe des Servers" : "Selbst verteilen"}</label>` +
       `<label><input type="radio" name="art" data-art="fest"${e.fest ? " checked" : ""}> Feste Karten</label></p><table class="verteilen">${zeilen}</table>` +
-      `${m.belegung.wartet && m.belegung.grundlage ? `<p class="warn">Bis ${esc(m.belegung.wartet.join(", "))} da ist, gilt die Vorgabe des Servers.</p>` : ""}<p class="neben">Gezählt sind die Gewichte. Der Kontext braucht zusätzlich Speicher${e.ausgelagert ? ", ausgelagerte Schichten entsprechend weniger" : ""}.</p></div>` +
+      `${m.belegung.wartet && m.belegung.grundlage ? `<p class="hinweis warn">Bis ${esc(m.belegung.wartet.join(", "))} da ist, gilt die Vorgabe des Servers.</p>` : ""}<p class="neben">Gezählt sind die Gewichte. Der Kontext braucht zusätzlich Speicher${e.ausgelagert ? ", ausgelagerte Schichten entsprechend weniger" : ""}.</p></div>` +
       `<div><h2>Einstellungen</h2><div class="felder"><label for="f-kontext">Kontext (Token)</label><span><input type="number" id="f-kontext" data-feld="kontext" min="0" step="1024" value="${e.kontext}"></span>` +
       `<label for="f-aus">Schichten auslagern</label><span><input type="number" id="f-aus" data-feld="ausgelagert" min="0" max="999" value="${e.ausgelagert}"></span>` +
       `<span></span><span class="neben">Legt bei MoE-Modellen die Experten der ersten Schichten in den Arbeitsspeicher.</span>` +
@@ -156,12 +156,12 @@
   function endpunkteZeichnen() {
     const m = modelle(), l = lage.endpunkte || [], a = lage.adresse;
     const wahl = (w) => m.map((x) => `<option${x.name === w ? " selected" : ""}>${esc(x.name)}</option>`).join("");
-    const erg = (n) => { const p = pruefung[n]; return !p ? "" : p === true ? "prüft …" : p.fehler ? `<span class="schlecht">${esc(p.fehler)}</span>` : `<span class="gut">antwortet</span> nach ${zahl(p.sekunden, 1)} s, ${zahl(p.tempo)} Token/s`; };
-    return `<div class="werkzeug"><button data-tat="endpunkt-neu"><svg class="symbol" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg>Endpunkt anlegen</button></div>` +
-      `<table><thead><tr><th>Name</th><th>Zeigt auf</th><th>Zustand</th><th>Prüfung</th><th></th></tr></thead><tbody>` +
-      (l.map((e) => { const x = m.find((y) => y.name === e.modell); return `<tr data-endpunkt="${esc(e.name)}"><td><strong>${esc(e.name)}</strong></td><td><select data-tat="umstellen" aria-label="Modell für ${esc(e.name)}">${wahl(e.modell)}</select></td>` +
-        `<td>${x ? standText(stand(x)) : `<span class="schlecht">Modell fehlt</span>`}</td><td>${erg(e.name)}</td><td class="zahl"><button data-tat="pruefen">Prüfen</button> <button data-tat="endpunkt-weg">Löschen</button></td></tr>`; }).join("") ||
-        `<tr><td colspan="5" class="neben">Noch keiner. Ein Endpunkt ist ein fester Modellname für deine Programme: Zeigt er später auf ein anderes Modell, musst du dort nichts ändern.</td></tr>`) +
+    const erg = (n) => { const p = pruefung[n]; return !p ? "" : p === true ? "prüft …" : p.fehler ? `<span class="stand lang schlecht">${esc(p.fehler)}</span>` : `<span class="stand lang gut">antwortet nach ${zahl(p.sekunden, 1)} s, ${zahl(p.tempo)} Token/s</span>`; };
+    return `<div class="werkzeug"><h1>Endpunkte</h1><span class="rechts"><button data-tat="endpunkt-neu"><svg class="symbol" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg>Endpunkt anlegen</button></span></div>` +
+      `<table class="stapel"><thead><tr><th>Name</th><th>Zeigt auf</th><th>Zustand</th><th>Prüfung</th><th></th></tr></thead><tbody>` +
+      (l.map((e) => { const x = m.find((y) => y.name === e.modell); return `<tr data-endpunkt="${esc(e.name)}"><td><strong>${esc(e.name)}</strong></td><td data-t="Zeigt auf"><select data-tat="umstellen" aria-label="Modell für ${esc(e.name)}">${wahl(e.modell)}</select></td>` +
+        `<td>${x ? standText(stand(x)) : `<span class="stand schlecht">Modell fehlt</span>`}</td><td>${erg(e.name)}</td><td class="zahl"><button data-tat="pruefen">Prüfen</button> <button data-tat="endpunkt-weg">Löschen</button></td></tr>`; }).join("") ||
+        `<tr><td colspan="5" class="leer">Noch keiner. Ein Endpunkt ist ein fester Modellname für deine Programme: Zeigt er später auf ein anderes Modell, musst du dort nichts ändern.</td></tr>`) +
       `</tbody></table><div class="inhalt"><h2>Adressen</h2><dl class="felder">` +
       [["Chat (OpenAI)", "/v1/chat/completions"], ["Nachrichten (Anthropic)", "/v1/messages"], ["Embeddings", "/v1/embeddings"], ["Modellliste", "/v1/models"]].map(([t, p]) =>
         `<dt>${t}</dt><dd><code>${esc(a + p)}</code> <button class="text" data-kopie="${esc(a + p)}">Kopieren</button></dd>`).join("") +
@@ -174,12 +174,12 @@
   const datum = (t) => new Date(t).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" });
   function rechnerZeichnen() {
     const zeile = (id, name, st, k, cpu, ram) => `<tr${id ? ` data-wahl="${esc(id)}" aria-selected="${gewaehlt.rechner === id}"` : ""}><td>${id ? `<button class="name" data-tat="waehlen">${esc(name)}</button>` : `<strong>${esc(name)}</strong>`}</td>` +
-      `<td>${standText(st)}</td><td>${k.map((x) => esc(x.name)).join("<br>")}</td><td class="zahl">${k.map((x) => x.bereit ? `${gb(x.belegt_mib)} von ${gb(x.gesamt_mib)}` : gb(x.gesamt_mib)).join("<br>")}</td><td class="zahl">${cpu}</td><td class="zahl">${ram}</td></tr>`;
+      `<td>${standText(st)}</td><td>${k.map((x) => esc(x.name)).join("<br>")}</td><td class="zahl" data-t="Grafikspeicher belegt">${k.map((x) => x.bereit ? `${gb(x.belegt_mib)} von ${gb(x.gesamt_mib)}` : gb(x.gesamt_mib)).join("<br>")}</td><td class="zahl" data-t="Prozessor">${cpu}</td><td class="zahl" data-t="Arbeitsspeicher">${ram}</td></tr>`;
     const s = server(), anfragen = lage.anfragen || [], neu = lage.gefunden || [];
-    return `<div class="werkzeug"><button data-tat="spreadr-laden"><svg class="symbol" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg>Rechner hinzufügen</button><button data-tat="koppeln">Von Hand koppeln</button></div>` +
-      (anfragen.length ? `<div class="inhalt"><h2>Möchten sich koppeln</h2><p class="neben">Nur bestätigen, wenn Spreadr auf dem Rechner denselben Code zeigt.</p><table>${anfragen.map((x) =>
-        `<tr data-anfrage="${esc(x.id)}"><td><strong>${esc(x.name)}</strong></td><td>${esc(x.adresse)}</td><td>Code <strong>${esc(x.code)}</strong></td><td class="zahl"><button class="haupt" data-tat="bestaetigen">Bestätigen</button> <button data-tat="ablehnen">Ablehnen</button></td></tr>`).join("")}</table></div>` : "") +
-      `<table><thead><tr><th>Rechner</th><th>Zustand</th><th>Grafikkarte</th><th class="zahl">Grafikspeicher belegt</th><th class="zahl">Prozessor</th><th class="zahl">Arbeitsspeicher</th></tr></thead><tbody>` +
+    return `<div class="werkzeug"><h1>Rechner</h1><span class="rechts"><button data-tat="spreadr-laden"><svg class="symbol" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg>Rechner hinzufügen</button><button data-tat="koppeln">Von Hand koppeln</button></span></div>` +
+      (anfragen.length ? `<div class="inhalt"><h2>Möchten sich koppeln</h2><p class="neben">Nur bestätigen, wenn Spreadr auf dem Rechner denselben Code zeigt.</p><table class="stapel">${anfragen.map((x) =>
+        `<tr data-anfrage="${esc(x.id)}"><td><strong>${esc(x.name)}</strong></td><td>${esc(x.adresse)}</td><td>Code <strong>${esc(x.code)}</strong></td><td class="zahl"><button data-tat="bestaetigen">Bestätigen</button> <button data-tat="ablehnen">Ablehnen</button></td></tr>`).join("")}</table></div>` : "") +
+      `<table class="stapel"><thead><tr><th>Rechner</th><th>Zustand</th><th>Grafikkarte</th><th class="zahl">Grafikspeicher belegt</th><th class="zahl">Prozessor</th><th class="zahl">Arbeitsspeicher</th></tr></thead><tbody>` +
       zeile("", "Server", s.erreichbar ? ["gut", "llama-server läuft"] : ["schlecht", "llama-server antwortet nicht"], karten().filter((k) => k.geraet === "server"), "", "") +
       (lage.geraete || []).map((g) => { const a = g.zustand && g.zustand.auslastung; return zeile(g.id, kurz(g.name), phase(g), karten().filter((k) => k.geraet === g.id), a ? zahl(a.cpu) + " %" : "", a ? `${gb(a.ram_belegt_mib)} von ${gb(a.ram_gesamt_mib)}` : ""); }).join("") +
       `</tbody></table>` +
@@ -192,7 +192,7 @@
     const passt = !z || !z.rpc_protokoll || !s.rpc_protokoll || haupt(z.rpc_protokoll) === haupt(s.rpc_protokoll);
     return `<div class="titel"><h2>${esc(kurz(g.name))}</h2>${standText(phase(g))}<span class="rechts">` +
       (z ? `<button class="haupt" data-tat="r-speichern">Speichern</button><button data-tat="freigabe" data-an="${!an}">${an ? "Freigabe beenden" : "Freigeben"}</button>` : "") + `<button data-tat="r-entfernen">Entfernen</button></span></div>` +
-      `<div class="spalten"><div><h2>Einstellungen</h2>` + (passt ? "" : `<p class="schlecht">Der RPC-Dienst passt nicht zum Server. Build auf ${esc(s.build)} stellen.</p>`) + (z && z.fehler ? `<p class="schlecht">${esc(z.fehler)}</p>` : "") +
+      `<div class="spalten"><div><h2>Einstellungen</h2>` + (passt ? "" : `<p class="hinweis schlecht">Der RPC-Dienst passt nicht zum Server. Build auf ${esc(s.build)} stellen.</p>`) + (z && z.fehler ? `<p class="hinweis schlecht">${esc(z.fehler)}</p>` : "") +
       `<p><label class="haken"><input type="checkbox" data-tat="verbund"${g.im_verbund ? " checked" : ""}> Bei Modellen ohne feste Karten mitrechnen</label></p>` +
       (z ? `<div class="felder"><label for="r-build">llama.cpp-Build</label><span><input id="r-build" value="${esc(e.build)}" placeholder="neuester"> <span class="neben">Server: ${esc(s.build || "?")}</span></span>` +
         `<label for="r-art">Fassung</label><span><select id="r-art">${arten.map(([w, t]) => `<option value="${w}"${e.variante === w ? " selected" : ""}>${t}</option>`).join("")}</select></span>` +
@@ -203,9 +203,9 @@
   }
 
   // ---- Dialoge ----
-  function dialog(titel, rumpf, knopf, ja) {
+  function dialog(titel, rumpf, knopf, ja, art) {
     const d = el("dialog");
-    d.innerHTML = `<form method="dialog"><h2>${esc(titel)}</h2><div class="rumpf">${rumpf}</div><div class="unten">${knopf ? `<button class="haupt" value="ja">${esc(knopf)}</button>` : ""}<button value="" formnovalidate>${knopf ? "Abbrechen" : "Schließen"}</button></div></form>`;
+    d.innerHTML = `<form method="dialog"><h2>${esc(titel)}</h2><div class="rumpf">${rumpf}</div><div class="unten"><button value="" formnovalidate>${knopf ? "Abbrechen" : "Schließen"}</button>${knopf ? `<button class="${art || "haupt"}" value="ja">${esc(knopf)}</button>` : ""}</div></form>`;
     d.querySelector("form").onsubmit = async (ev) => {
       if (!ev.submitter || ev.submitter.value !== "ja") return;
       ev.preventDefault();
@@ -216,7 +216,7 @@
     };
     d.showModal();
   }
-  const fragen = (titel, text, knopf, ja) => dialog(titel, `<p>${esc(text)}</p>`, knopf, ja);
+  const fragen = (titel, text, knopf, ja) => dialog(titel, `<p>${esc(text)}</p>`, knopf, ja, "gefahr");
 
   const TATEN = {
     einrichten() {
@@ -224,7 +224,7 @@
       if (!frei.length) return melden("Im Modellordner liegt noch keine GGUF-Datei.", true);
       const vorschlag = (d) => d.name.toLowerCase().replace(/[^a-z0-9._-]/g, "-");
       dialog("Modell einrichten", `<label>Datei<select name="datei">${frei.map((d) => `<option value="${esc(d.pfad)}">${esc(d.name)} (${gb(d.bytes / MIB)})</option>`).join("")}</select></label>` +
-        `<label>Name<input name="name" required pattern="[a-z0-9][a-z0-9._\\-]*" value="${esc(vorschlag(frei[0]))}"></label><label>Kontext (Token)<input name="kontext" type="number" min="256" value="32768"></label>` +
+        `<div class="reihe"><label>Name<input name="name" required pattern="[a-z0-9][a-z0-9._\\-]*" value="${esc(vorschlag(frei[0]))}"></label><label>Kontext (Token)<input name="kontext" type="number" min="256" value="32768"></label></div>` +
         `<label>Weitere Einstellungen, je Zeile <code>schlüssel = wert</code><textarea name="extra" rows="3" placeholder="temp = 0.7"></textarea></label><p class="neben">Die Karten wählst du danach im Belegungsplan.</p>`, "Einrichten", async (f) => {
         const extra = Object.fromEntries(f.extra.split("\n").map((z) => z.split(/=(.*)/s).slice(0, 2).map((t) => t.trim())).filter((z) => z.length === 2 && z[0]));
         const gut = await tun("POST", "/api/modelle", { datei: f.datei, name: f.name, kontext: Number(f.kontext), extra }, "Modell eingerichtet");
@@ -236,7 +236,7 @@
     laden() {
       const l = lage.laden || {};
       if (l.laeuft) return dialog("Modell herunterladen", `<p>${esc(l.datei)}${l.teile > 1 ? `, Teil ${l.teil} von ${l.teile}` : ""}</p><progress max="100" value="${l.gesamt ? 100 * l.fertig / l.gesamt : 0}"></progress><p>${gb(l.fertig / MIB)} von ${gb(l.gesamt / MIB)}${l.tempo ? `, ${zahl(l.tempo / MIB)} MB/s` : ""}</p>`, "Download abbrechen", () => tun("DELETE", "/api/laden", undefined, "Abgebrochen"));
-      dialog("Modell herunterladen", (l.fehler ? `<p class="schlecht">${esc(l.datei)}: ${esc(l.fehler)}</p>` : "") + `<label>Link zur GGUF-Datei, etwa von Hugging Face<input name="adresse" type="url" required placeholder="https://huggingface.co/…/modell-Q4_K_M.gguf"></label><p class="neben">Bei geteilten Modellen die erste Datei, der Rest kommt mit. Frei auf dem Server: ${gb((server().frei_platte || 0) / MIB)}.</p>`,
+      dialog("Modell herunterladen", (l.fehler ? `<p class="hinweis schlecht">${esc(l.datei)}: ${esc(l.fehler)}</p>` : "") + `<label>Link zur GGUF-Datei, etwa von Hugging Face<input name="adresse" autofocus type="url" required placeholder="https://huggingface.co/…/modell-Q4_K_M.gguf"></label><p class="neben">Bei geteilten Modellen die erste Datei, der Rest kommt mit. Frei auf dem Server: ${gb((server().frei_platte || 0) / MIB)}.</p>`,
         "Herunterladen", (f) => tun("POST", "/api/laden", { adresse: f.adresse }, "Download läuft"));
     },
     automatik: (t) => tun("POST", "/api/verbund/automatisch", { an: t.checked }),
@@ -277,7 +277,7 @@
         `<p class="neben">Fingerabdruck dieser Zentrale: <code>${esc((z.fingerabdruck || "").slice(0, 32))}</code></p>`);
     },
     koppeln() {
-      dialog("Von Hand koppeln", `<label>Adresse<input name="adresse" required placeholder="10.0.0.7"></label><label>Port der Fernverwaltung<input name="port" type="number" value="50053"></label><label>Name (freiwillig)<input name="name"></label><label>Schlüssel aus Spreadr, Einstellungen, Fernverwaltung<input name="schluessel" type="password" required autocomplete="off"></label>`,
+      dialog("Von Hand koppeln", `<div class="reihe"><label>Adresse<input name="adresse" autofocus required placeholder="10.0.0.7"></label><label>Port der Fernverwaltung<input name="port" type="number" value="50053"></label></div><label>Name (freiwillig)<input name="name"></label><label>Schlüssel aus Spreadr, Einstellungen, Fernverwaltung<input name="schluessel" type="password" required autocomplete="off"></label>`,
         "Koppeln", (f) => tun("POST", "/api/geraete", { ...f, port: Number(f.port) }, "Gekoppelt"));
     },
     bestaetigen: (t) => tun("POST", `/api/anfragen/${pfad(t.closest("tr").dataset.anfrage)}`, { ok: true }, "Gekoppelt"),
@@ -331,7 +331,7 @@
       (s.erreichbar ? "" : `<div class="fehler">llama-server antwortet nicht. Nach einer Änderung dauert der Neustart ein paar Sekunden.</div>`) +
       (lage.ausstehend && !lage.automatisch ? `<div>Die Rechner haben sich geändert, llama-server weiß davon noch nichts. <button data-tat="anwenden">Jetzt neu starten</button></div>` : ""));
     const h = el("haupt"), offen = h.querySelector("select:focus");
-    if (!offen || neu) setzen(h, { modelle: modelleZeichnen, endpunkte: endpunkteZeichnen, rechner: rechnerZeichnen, protokoll: () => `<pre>${esc((lage.meldungen || []).join("\n") || "Noch nichts passiert.")}</pre>` }[bereich]());
+    if (!offen || neu) setzen(h, { modelle: modelleZeichnen, endpunkte: endpunkteZeichnen, rechner: rechnerZeichnen, protokoll: () => `<div class="werkzeug"><h1>Protokoll</h1></div><pre>${esc((lage.meldungen || []).join("\n") || "Noch nichts passiert.")}</pre>` }[bereich]());
     detailZeichnen(neu);
     const ruhe = Math.max(0, ...(s.modelle || []).map((m) => m.ruhe || 0));
     setzen(el("fuss"), `<span>llama-server ${esc(s.build || "?")}</span><span>${zahl((s.frei_platte || 0) / MIB / 1024)} GB frei für Modelle</span>` + (ruhe ? `<span>Modelle schlafen nach ${zahl(ruhe / 60)} Minuten ohne Anfrage</span>` : "") + `<span>Spreadr ${esc(lage.version)}</span>`);
