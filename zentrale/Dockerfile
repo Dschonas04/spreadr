@@ -7,7 +7,7 @@
 #     -e LLAMA_URL=http://127.0.0.1:8080 ghcr.io/dschonas04/spreadr-zentrale
 #
 # Host-Netz, damit Agenten die Zentrale per mDNS finden. Erstes Passwort: /daten/erstes-passwort.txt
-FROM alpine:3.24
+FROM alpine:3.25
 ARG TARGETARCH
 RUN apk add --no-cache ca-certificates tzdata \
  && adduser -D -H -u 10001 zentrale \
