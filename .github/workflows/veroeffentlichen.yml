@@ -201,7 +201,7 @@ jobs:
           V="${GITHUB_REF_NAME#v}"
           awk -v v="## $V" '$0 ~ "^## " { drin = ($0 ~ "^" v) ; next } drin' quelle/CHANGELOG.md > hinweise.md
           [ -s hinweise.md ] || echo "Spreadr $V" > hinweise.md
-      - uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3
+      - uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3
         with:
           body_path: hinweise.md
           files: |
